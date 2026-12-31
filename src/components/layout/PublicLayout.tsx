@@ -56,14 +56,14 @@ export function PublicLayout() {
             {user ? (
               <Link
                 to="/app/overview"
-                className="hidden h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-white to-white px-5 text-[13px] font-semibold text-black shadow-[0_8px_24px_-10px_rgba(255,255,255,0.8)] transition hover:brightness-110 sm:inline-flex"
+                className="hidden h-10 items-center gap-1.5 rounded-full bg-white px-5 text-[13px] font-semibold text-black transition hover:brightness-110 sm:inline-flex"
               >
                 Open dashboard <ArrowUpRight size={14} />
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="hidden h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-white to-white px-5 text-[13px] font-semibold text-black shadow-[0_8px_24px_-10px_rgba(255,255,255,0.8)] transition hover:brightness-110 sm:inline-flex"
+                className="hidden h-10 items-center gap-1.5 rounded-full bg-white px-5 text-[13px] font-semibold text-black transition hover:brightness-110 sm:inline-flex"
               >
                 Member login <ArrowUpRight size={14} />
               </Link>
@@ -93,7 +93,7 @@ export function PublicLayout() {
                   </a>
                 )
               )}
-              <Link to={user ? '/app/overview' : '/login'} className="mt-3 inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-white to-white text-sm font-semibold text-black">
+              <Link to={user ? '/app/overview' : '/login'} className="mt-3 inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-white text-sm font-semibold text-black">
                 {user ? 'Open dashboard' : 'Member login'} <ArrowUpRight size={15} />
               </Link>
             </nav>

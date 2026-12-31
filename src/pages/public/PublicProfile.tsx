@@ -141,7 +141,6 @@ export function PublicProfilePage() {
 
       <Card className="relative mt-4 overflow-hidden">
         <div className="relative h-28 overflow-hidden border-b border-[var(--border)] bg-[var(--bg-2)] sm:h-36">
-          <div className="absolute inset-0 bg-[radial-gradient(50rem_20rem_at_10%_0%,rgba(255,255,255,0.38),transparent_60%),radial-gradient(35rem_18rem_at_95%_30%,rgba(255,255,255,0.16),transparent_60%)]" aria-hidden="true" />
           <div className="dot-grid absolute inset-0 opacity-40" aria-hidden="true" />
           <div className="absolute right-4 top-4 flex items-center gap-2">
             {profile.isSelf && <Badge tone="purple">This is you</Badge>}

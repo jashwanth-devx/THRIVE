@@ -37,7 +37,7 @@ import { TransactionNewPage } from './pages/app/TransactionNewPage';
 function FullPageLoader() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-br from-zinc-100 via-white to-zinc-300 text-black shadow-[0_12px_32px_-10px_rgba(255,255,255,0.8)]">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white text-black">
         <Loader2 size={22} className="animate-spin" aria-hidden="true" />
       </div>
       <div className="text-center">

@@ -484,7 +484,7 @@ export function NotificationsPage() {
       <Card className="mb-4 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex rounded-full border border-[var(--border)] bg-[var(--card-2)]/40 p-1">
           {([['all', 'All', items.length], ['unread', 'Unread', unread]] as const).map(([key, label, count]) => (
-            <button key={key} type="button" onClick={() => setFilter(key)} className={cn('inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium transition', filter === key ? 'bg-gradient-to-r from-white to-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]')}>
+            <button key={key} type="button" onClick={() => setFilter(key)} className={cn('inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium transition', filter === key ? 'bg-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]')}>
               {label}
               <span className={cn('rounded-full px-1.5 py-px text-[10px] font-semibold tabular', filter === key ? 'bg-black/10 text-black' : 'bg-[var(--card-2)] text-[var(--muted)]')}>{count}</span>
             </button>
@@ -733,7 +733,6 @@ export function ProfilePage() {
       />
 
       <Card className="relative overflow-hidden p-5 sm:p-6">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-[var(--purple-soft)] via-[var(--purple-soft)]/30 to-transparent" aria-hidden="true" />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
             <Avatar name={user.displayName} color={user.avatarColor} size="xl" />

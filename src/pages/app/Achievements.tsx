@@ -101,11 +101,9 @@ export function AchievementsPage() {
         <>
           {/* Level hero */}
           <Card className="relative overflow-hidden p-5 sm:p-6">
-            <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[var(--purple)]/20 blur-3xl" aria-hidden="true" />
-            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-zinc-300/10 blur-3xl" aria-hidden="true" />
             <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center gap-5">
-                <div className="relative flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-3xl border border-[var(--purple)]/35 bg-gradient-to-br from-[var(--purple)]/25 via-[var(--purple-soft)] to-transparent shadow-[0_20px_50px_-24px_rgba(255,255,255,0.9)]">
+                <div className="relative flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-3xl border border-[var(--purple)]/35 bg-[var(--purple-soft)]">
                   <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-[var(--violet)]">Level</span>
                   <span className="font-display text-[38px] font-extrabold leading-none text-[var(--text)]">{level.level}</span>
                   <Sparkles size={15} className="absolute -right-2 -top-2 text-zinc-300" />
@@ -178,9 +176,8 @@ export function AchievementsPage() {
                 const Icon = achievementIcon(a.icon);
                 return (
                   <Card key={a.code} hover className="relative overflow-hidden p-5">
-                    <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-zinc-300/10 blur-2xl" aria-hidden="true" />
                     <div className="relative flex items-start gap-4">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-zinc-300/30 bg-gradient-to-br from-zinc-300/20 to-zinc-300/[0.04] text-zinc-300 shadow-[0_10px_24px_-14px_rgba(255,255,255,0.8)]">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-zinc-300/30 bg-zinc-300/10 text-zinc-300">
                         <Icon size={22} />
                       </span>
                       <div className="min-w-0 flex-1">

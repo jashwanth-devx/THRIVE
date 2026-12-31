@@ -760,7 +760,7 @@ export function AppLayout() {
                     onClick={() => void changeCurrency(cur)}
                     aria-pressed={activeCurrency === cur}
                     title={`Show summary amounts in ${cur}`}
-                    className={cn('h-8 rounded-full px-3 text-[11px] font-semibold transition', activeCurrency === cur ? 'bg-white text-black shadow-[0_6px_16px_-8px_rgba(255,255,255,0.9)]' : 'text-[var(--text-2)] hover:text-[var(--text)]')}
+                    className={cn('h-8 rounded-full px-3 text-[11px] font-semibold transition', activeCurrency === cur ? 'bg-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]')}
                   >
                     {cur === 'INR' ? '₹ INR' : '$ USD'}
                   </button>

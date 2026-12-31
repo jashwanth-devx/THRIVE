@@ -179,3 +179,9 @@ The first report did not match the rendered site. A fresh audit against the runn
 - GitHub push requires explicit approval.
 - Google OAuth, email delivery/verification and 2FA remain unimplemented.
 - Owner and seeded admin accounts still use the published seed passwords; rotate them before production.
+
+### 9. Final gradient-light removal (2026-12-31)
+- Removed all artificial gradient lighting: `body::before` radial light spots behind the floating shell, gradient overlays on `.liquid-glass`/`.glass` settings, gradient fills on `.sidebar-shell` and `.nav-pill`, radial light blobs on Home/Achievements/PublicProfile/CTA cards, top gradient washes on project/transaction/community/leaderboard panels, radial light highlights on the logo and loading screen, and white glow shadows on buttons, tabs, badges and active states.
+- Preserved the liquid glass itself: smoked translucent base (`rgba(16,16,18,0.52)`), backdrop blur (`blur(28px) saturate(140%)`, sidebar `blur(30px)`), 1px translucent border, non-gradient inset edge reflection and dark depth shadow, with the existing `@supports not (backdrop-filter)` fallback.
+- Browser check on the running production build: body background `rgb(0, 0, 0)`, `body::before` content none, sidebar/header/search dialog/profile menu/notifications drawer/modal/mobile nav all show `background-image: none` with `backdrop-filter` active and original radii (36px sidebar/modal, 28px menu, 30px mobile nav, pill header/buttons). Desktop 1440×900 and mobile 390×844 screenshots inspected: `screenshots/final-glass-clean-*.png`.
+- Checks after the change: `npm run typecheck` exit 0, `npm run build` exit 0, `npm run test:api` 34/34 passed.

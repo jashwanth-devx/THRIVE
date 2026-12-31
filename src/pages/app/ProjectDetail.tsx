@@ -244,7 +244,6 @@ export function ProjectDetailPage() {
 
       {/* Header */}
       <Card className="relative overflow-hidden p-5 sm:p-6">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[var(--purple-soft)] to-transparent" aria-hidden="true" />
         <div className="relative flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <ProjectMark project={project} size="lg" />

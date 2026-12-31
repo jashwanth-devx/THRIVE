@@ -88,7 +88,7 @@ export function AboutPage() {
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)]/50 px-5 py-4">
         <p className="text-sm text-[var(--text-2)]">See the results in public, or sign in to your workspace.</p>
         <div className="flex flex-wrap gap-2">
-          <Link to="/leaderboard" className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-white to-white px-4 text-[13px] font-semibold text-black">Explore leaderboard <ArrowRight size={14} /></Link>
+          <Link to="/leaderboard" className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-[13px] font-semibold text-black">Explore leaderboard <ArrowRight size={14} /></Link>
           <Link to="/login" className="inline-flex h-10 items-center rounded-xl border border-[var(--border-strong)] px-4 text-[13px] font-semibold text-[var(--text)]">Member Login</Link>
         </div>
       </div>
@@ -210,7 +210,7 @@ export function ContactPage() {
           <Card className="p-5">
             <h3 className="font-display text-[15px] font-semibold">Already a member?</h3>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-2)]">Sign in to open a dispute, request a correction, or check the status of a submission.</p>
-            <Link to="/login" className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-white to-white px-4 text-[13px] font-semibold text-black">Member Login <ArrowRight size={14} /></Link>
+            <Link to="/login" className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-[13px] font-semibold text-black">Member Login <ArrowRight size={14} /></Link>
           </Card>
           <Card className="p-5">
             <h3 className="font-display text-[15px] font-semibold">Need an invitation?</h3>

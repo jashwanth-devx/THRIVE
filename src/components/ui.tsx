@@ -32,7 +32,7 @@ type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-white text-black border border-white shadow-[0_10px_28px_-14px_rgba(255,255,255,0.45)] hover:bg-zinc-200',
+    'bg-white text-black border border-white hover:bg-zinc-200',
   secondary:
     'bg-[#171717] text-[var(--text)] border border-white/15 hover:border-white/30 hover:bg-[#1f1f1f]',
   ghost: 'bg-transparent text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.06] border border-transparent',
@@ -233,7 +233,7 @@ export function Avatar({
   return (
     <span
       className={cn('inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white shadow-inner ring-1 ring-white/15', sizes[size], className)}
-      style={{ background: `linear-gradient(145deg, ${bg}, ${bg}bb)` }}
+      style={{ background: bg }}
       aria-hidden="true"
     >
       {initials(name)}
@@ -257,7 +257,7 @@ export function Progress({
     <div className={cn('w-full overflow-hidden rounded-full bg-[var(--border)]', className)} style={{ height }} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <motion.div
         className="h-full rounded-full"
-        style={{ background: `linear-gradient(90deg, ${color}, ${color}bb)` }}
+        style={{ background: color }}
         initial={{ width: 0 }}
         animate={{ width: `${pct}%` }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
@@ -452,7 +452,7 @@ export function Tabs<T extends string>({
             {isActive && (
               <motion.span
                 layoutId={`tab-bg-${groupId}`}
-                className="absolute inset-0 rounded-full bg-gradient-to-r from-white to-white shadow-[0_6px_18px_-8px_rgba(255,255,255,0.8)]"
+                className="absolute inset-0 rounded-full bg-white"
                 transition={{ type: 'spring', stiffness: 450, damping: 34 }}
               />
             )}
@@ -866,7 +866,6 @@ export function StatCard({
       </div>
       <p className="tabular mt-3 truncate font-display text-[24px] font-bold leading-none text-[var(--text)] sm:text-[27px]">{value}</p>
       {sub && <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--muted)]">{sub}</p>}
-      <span className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-25" style={{ background: color }} aria-hidden="true" />
     </Tag>
   );
 }

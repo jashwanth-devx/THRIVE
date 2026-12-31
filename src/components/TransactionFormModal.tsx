@@ -365,7 +365,7 @@ export function TransactionFormModal({
                 disabled={busy}
                 className={cn(
                   'flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition',
-                  type === t ? 'bg-gradient-to-r from-white to-white text-black shadow-[0_8px_22px_-12px_rgba(255,255,255,0.9)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                  type === t ? 'bg-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]'
                 )}
               >
                 {t === 'income' ? <Wallet size={15} /> : <Receipt size={15} />}

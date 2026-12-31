@@ -257,7 +257,7 @@ export function AnalyticsPage() {
                     className={cn(
                       'shrink-0 rounded-xl px-3 py-1.5 text-[12px] font-medium transition',
                       range === option.key
-                        ? 'bg-gradient-to-r from-white to-white text-black shadow-[0_8px_20px_-12px_rgba(255,255,255,0.9)]'
+                        ? 'bg-white text-black'
                         : 'border border-[var(--border)] bg-[var(--card-2)]/40 text-[var(--text-2)] hover:border-[var(--purple)]/40 hover:text-[var(--text)]'
                     )}
                   >

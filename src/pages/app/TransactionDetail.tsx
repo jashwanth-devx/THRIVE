@@ -282,7 +282,6 @@ export function TransactionDetailPage() {
 
       {/* Header card */}
       <Card className="relative overflow-hidden p-5 sm:p-6">
-        <div className={cn('pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70', tx.type === 'income' ? 'bg-gradient-to-b from-zinc-300/[0.10] to-transparent' : tx.type === 'expense' ? 'bg-gradient-to-b from-zinc-300/[0.09] to-transparent' : 'bg-gradient-to-b from-zinc-300/[0.10] to-transparent')} aria-hidden="true" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

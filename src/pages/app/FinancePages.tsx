@@ -271,7 +271,7 @@ function FinanceWorkspace({ type }: { type: TxType }) {
           <>
             <Button variant="secondary" icon={Download} loading={exporting} onClick={() => void exportCsv()}>CSV</Button>
             <Button variant="secondary" icon={Download} loading={exporting} onClick={() => void exportExcel()}>Excel</Button>
-            <Link to={`/app/transactions/new?type=${type}`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-white to-white px-4 text-[13px] font-semibold text-black shadow-[0_14px_34px_-16px_rgba(255,255,255,0.9)] magnetic-btn">
+            <Link to={`/app/transactions/new?type=${type}`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-[13px] font-semibold text-black magnetic-btn">
               <Plus size={16} /> {isIncome ? 'New earning' : 'New expense'}
             </Link>
           </>

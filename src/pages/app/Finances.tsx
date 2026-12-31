@@ -171,7 +171,7 @@ export function FinancesPage() {
                   onClick={() => setType(t)}
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium transition',
-                    type === t ? 'bg-gradient-to-r from-white to-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]'
+                    type === t ? 'bg-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   )}
                 >
                   {t === 'income' ? <Wallet size={14} /> : <Receipt size={14} />}

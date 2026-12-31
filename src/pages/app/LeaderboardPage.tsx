@@ -158,7 +158,7 @@ export function LeaderboardPage() {
       />
 
       <Card className="mb-4 overflow-hidden">
-        <div className="border-b border-[var(--border)] bg-gradient-to-r from-[var(--purple-soft)]/70 via-transparent to-transparent px-4 py-4 sm:px-5">
+        <div className="border-b border-[var(--border)] px-4 py-4 sm:px-5">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -171,7 +171,7 @@ export function LeaderboardPage() {
                     className={cn(
                       'rounded-xl border px-4 py-2.5 text-left transition',
                       period === tab.key
-                        ? 'border-[var(--purple)]/60 bg-[var(--purple-soft)] text-[var(--text)] shadow-[0_10px_30px_-18px_rgba(255,255,255,0.9)]'
+                        ? 'border-[var(--purple)]/60 bg-[var(--purple-soft)] text-[var(--text)]'
                         : 'border-[var(--border)] bg-[var(--card-2)]/40 text-[var(--text-2)] hover:border-[var(--purple)]/35 hover:text-[var(--text)]'
                     )}
                   >
@@ -296,15 +296,14 @@ export function LeaderboardPage() {
                   const href = rowHref(row);
                   const rankStyles =
                     row.rank === 1
-                      ? { ring: 'border-zinc-300/45', grad: 'from-zinc-300/[0.14] via-zinc-300/[0.03] to-transparent', text: 'text-zinc-300', icon: Crown, label: 'Champion' }
+                      ? { ring: 'border-zinc-300/45', text: 'text-zinc-300', icon: Crown, label: 'Champion' }
                       : row.rank === 2
-                        ? { ring: 'border-zinc-300/30', grad: 'from-zinc-300/[0.10] via-transparent to-transparent', text: 'text-zinc-300', icon: Medal, label: 'Second place' }
-                        : { ring: 'border-zinc-300/30', grad: 'from-zinc-300/[0.10] via-transparent to-transparent', text: 'text-zinc-300', icon: Medal, label: 'Third place' };
+                        ? { ring: 'border-zinc-300/30', text: 'text-zinc-300', icon: Medal, label: 'Second place' }
+                        : { ring: 'border-zinc-300/30', text: 'text-zinc-300', icon: Medal, label: 'Third place' };
                   const RankIcon = rankStyles.icon;
                   return (
                     <div key={row.memberId} className={cn('relative', first && 'md:order-none')}>
                       <Card className={cn('relative overflow-hidden p-5 transition hover:-translate-y-0.5', rankStyles.ring, first && 'md:pb-7 md:pt-7')}>
-                        <div className={cn('pointer-events-none absolute inset-0 bg-gradient-to-b opacity-90', rankStyles.grad)} aria-hidden="true" />
                         <div className="relative">
                           <div className="flex items-start justify-between gap-3">
                             <Badge tone={row.rank === 1 ? 'amber' : 'neutral'} className={cn('!border-current/30', rankStyles.text)}>

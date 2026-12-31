@@ -15,8 +15,7 @@ export function Logo({
 }) {
   return (
     <Link to={to} className={cn('group inline-flex items-center gap-2.5 focus-visible:outline-none', className)} aria-label="THRIVE home">
-      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-zinc-100 via-white to-zinc-300 text-black shadow-[0_8px_24px_-8px_rgba(255,255,255,0.8)] ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-[1.04]">
-        <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.35),transparent_55%)]" aria-hidden="true" />
+      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-black ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-[1.04]">
         <TrendingUp size={18} strokeWidth={2.4} className="relative" aria-hidden="true" />
       </span>
       {!collapsed && !compact && (

@@ -19,7 +19,7 @@ export default {
         '4xl': '2.75rem',
       },
       boxShadow: {
-        glow: '0 0 40px -12px rgba(255, 255, 255, 0.18)',
+        glow: '0 0 0 0 rgba(0, 0, 0, 0)',
         card: '0 18px 50px -24px rgba(0, 0, 0, 0.6)',
       },
       keyframes: {

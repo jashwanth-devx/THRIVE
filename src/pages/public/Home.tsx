@@ -141,7 +141,7 @@ export function HomePage() {
             >
               <Link
                 to="/leaderboard"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-white to-white px-6 text-[14.5px] font-semibold text-black shadow-[0_16px_42px_-14px_rgba(255,255,255,0.85)] transition hover:brightness-110 active:scale-[0.98]"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[14.5px] font-semibold text-black transition hover:brightness-110 active:scale-[0.98]"
               >
                 <Trophy size={17} /> Explore Leaderboard
               </Link>
@@ -180,10 +180,8 @@ export function HomePage() {
             transition={{ duration: 0.7, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
             className="relative mx-auto w-full max-w-[540px] lg:mx-0"
           >
-            <div className="pointer-events-none absolute -inset-12 rounded-full bg-[radial-gradient(circle_at_55%_45%,rgba(255,255,255,0.28),transparent_65%)] blur-2xl" aria-hidden="true" />
             <div className="relative">
               <Card className="relative overflow-hidden p-5 sm:p-6">
-                <div className="pointer-events-none absolute -right-16 -top-24 h-52 w-52 rounded-full bg-[var(--purple)]/20 blur-3xl" aria-hidden="true" />
                 <div className="relative flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[var(--violet)]">Community standings</p>
@@ -251,7 +249,7 @@ export function HomePage() {
                         initial={{ height: 0 }}
                         animate={{ height: h * 0.5 }}
                         transition={{ delay: 0.45 + i * 0.04, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                        className="w-2 rounded-t-full bg-gradient-to-t from-[#a1a1aa]/30 to-[#d4d4d8]"
+                        className="w-2 rounded-t-full bg-[#d4d4d8]"
                       />
                     ))}
                   </div>
@@ -394,7 +392,7 @@ export function HomePage() {
                 </li>
               ))}
             </ul>
-            <Link to="/leaderboard" className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-white to-white px-5 text-[13.5px] font-semibold text-black shadow-[0_14px_34px_-14px_rgba(255,255,255,0.85)] transition hover:brightness-110">
+            <Link to="/leaderboard" className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[13.5px] font-semibold text-black transition hover:brightness-110">
               Explore full leaderboard <ArrowRight size={15} />
             </Link>
           </Reveal>
@@ -462,7 +460,6 @@ export function HomePage() {
         <div className="grid gap-3.5 md:grid-cols-3">
           <Reveal className="md:col-span-2">
             <Card className="relative flex h-full flex-col justify-between overflow-hidden p-6 sm:p-7">
-              <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[var(--purple)]/15 blur-3xl" aria-hidden="true" />
               <div className="relative">
                 <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--card-2)]/60 px-3 py-1 text-[10.5px] font-medium text-[var(--text-2)]">
                   <ShieldCheck size={12} className="text-[var(--violet)]" /> Proof-based money
@@ -559,7 +556,6 @@ export function HomePage() {
               {data.milestones.map((m, i) => (
                 <Reveal key={m.id} delay={i * 0.06}>
                   <Card hover className="relative flex h-full flex-col overflow-hidden p-5">
-                    <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-zinc-300/10 blur-2xl" aria-hidden="true" />
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-300/10 text-zinc-300"><Medal size={17} /></span>
                       <span className="text-[10.5px] text-[var(--muted)]">{timeAgo(m.createdAt)}</span>
@@ -579,7 +575,6 @@ export function HomePage() {
       <section className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <Reveal>
           <div className="relative overflow-hidden rounded-[28px] border border-[var(--border-strong)] bg-[var(--card)] px-6 py-10 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)] sm:px-10 sm:py-12">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_10%_120%,rgba(255,255,255,0.25),transparent_60%),radial-gradient(40rem_25rem_at_95%_-10%,rgba(255,255,255,0.12),transparent_60%)]" aria-hidden="true" />
             <div className="relative flex flex-col items-start justify-between gap-7 lg:flex-row lg:items-center">
               <div className="max-w-2xl">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--violet)]">Your next verified week</p>
@@ -592,11 +587,11 @@ export function HomePage() {
               </div>
               <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
                 {data?.allowRegistration && (
-                  <Link to="/register" className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-white to-white px-6 text-sm font-semibold text-black shadow-[0_16px_40px_-14px_rgba(255,255,255,0.9)] transition hover:brightness-110">
+                  <Link to="/register" className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-black transition hover:brightness-110">
                     Create account <ArrowRight size={16} />
                   </Link>
                 )}
-                <Link to="/login" className={cn('inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition', data?.allowRegistration ? 'border border-[var(--border-strong)] bg-[var(--card-2)]/60 text-[var(--text)] hover:border-[var(--purple)]' : 'bg-gradient-to-r from-white to-white text-black shadow-[0_16px_40px_-14px_rgba(255,255,255,0.9)] hover:brightness-110')}>
+                <Link to="/login" className={cn('inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition', data?.allowRegistration ? 'border border-[var(--border-strong)] bg-[var(--card-2)]/60 text-[var(--text)] hover:border-[var(--purple)]' : 'bg-white text-black hover:brightness-110')}>
                   Member Login <ArrowRight size={16} />
                 </Link>
                 <Link to="/leaderboard" className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--card-2)]/60 px-6 text-sm font-semibold text-[var(--text)] transition hover:border-[var(--purple)]">

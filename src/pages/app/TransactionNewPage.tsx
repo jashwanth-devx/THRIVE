@@ -158,7 +158,7 @@ export function TransactionNewPage() {
                   type="button"
                   onClick={() => setType(t)}
                   disabled={busy}
-                  className={`rounded-full px-3 py-2.5 text-[13px] font-semibold transition ${type === t ? 'bg-gradient-to-r from-white to-white text-black shadow-[0_10px_28px_-14px_rgba(255,255,255,0.9)]' : 'text-[var(--text-2)] hover:text-[var(--text)]'}`}
+                  className={`rounded-full px-3 py-2.5 text-[13px] font-semibold transition ${type === t ? 'bg-white text-black' : 'text-[var(--text-2)] hover:text-[var(--text)]'}`}
                 >
                   {t === 'income' ? 'Income received' : 'Expense paid'}
                 </button>
