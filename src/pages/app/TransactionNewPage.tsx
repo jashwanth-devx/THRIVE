@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, Info, ShieldCheck, Upload, Wallet } from 'lucide-react';
+import { ArrowLeft, FileText, Info, ShieldCheck, Wallet } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useFetch } from '../../lib/hooks';
@@ -9,14 +9,6 @@ import { formatDateKey, formatMoney, todayKey } from '../../lib/format';
 import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../../components/ui';
 import { EXPENSE_CATEGORIES, INCOME_SOURCES, PAYMENT_METHODS, expenseSchema, incomeSchema } from '../../shared/validation';
 import type { Project, Transaction } from '../../shared/types';
-
-function validatePickedFile(file: File | null): string | null {
-  if (!file) return null;
-  const ext = file.name.toLowerCase().split('.').pop() || '';
-  if (!['jpg', 'jpeg', 'png', 'pdf'].includes(ext)) return 'Use a JPG, JPEG, PNG or PDF file.';
-  if (file.size > 8 * 1024 * 1024) return 'File is larger than 8 MB.';
-  return null;
-}
 
 export function TransactionNewPage() {
   const { fx, user } = useAuth();
@@ -37,14 +29,10 @@ export function TransactionNewPage() {
   const [customerName, setCustomerName] = useState('');
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
   const [verifyAccurate, setVerifyAccurate] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [intent, setIntent] = useState<'draft' | 'submit' | null>(null);
-  const proofInput = useRef<HTMLInputElement | null>(null);
-  const invoiceInput = useRef<HTMLInputElement | null>(null);
 
   const projectsFetch = useFetch<{ projects: Project[] }>('/api/projects?scope=mine');
   const projects = projectsFetch.data?.projects || [];
@@ -56,19 +44,6 @@ export function TransactionNewPage() {
     Number.isFinite(numericAmount) && numericAmount > 0 && currency !== base && fx?.rates?.[currency]
       ? numericAmount * fx.rates[currency]
       : null;
-
-  const pickProof = (file: File | null) => {
-    const err = validatePickedFile(file);
-    setErrors((prev) => ({ ...prev, proof: err || '' }));
-    if (err) return;
-    setProofFile(file);
-  };
-  const pickInvoice = (file: File | null) => {
-    const err = validatePickedFile(file);
-    setErrors((prev) => ({ ...prev, invoice: err || '' }));
-    if (err) return;
-    setInvoiceFile(file);
-  };
 
   const submit = async (chosen: 'draft' | 'submit') => {
     setFormError(null);
@@ -98,10 +73,7 @@ export function TransactionNewPage() {
       }
     }
     if (chosen === 'submit' && (!amount || Number(amount) <= 0)) nextErrors.amount = 'Enter an amount greater than zero.';
-    if (chosen === 'submit' && type === 'income' && !proofFile) nextErrors.proof = 'Upload proof of payment before submitting.';
     if (chosen === 'submit' && !verifyAccurate) nextErrors.verifyAccurate = 'Confirm that the information is accurate.';
-    if (errors.proof) nextErrors.proof = errors.proof;
-    if (errors.invoice) nextErrors.invoice = errors.invoice;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setIntent(null);
@@ -109,16 +81,8 @@ export function TransactionNewPage() {
     }
     setIntent(chosen);
 
-    const form = new FormData();
-    for (const [key, value] of Object.entries(data)) {
-      if (value === undefined || value === null) continue;
-      form.append(key, String(value));
-    }
-    if (proofFile) form.append('proof', proofFile);
-    if (invoiceFile) form.append('invoice', invoiceFile);
-
     try {
-      const response = await api<{ transaction: Transaction }>('/api/transactions', { method: 'POST', body: form });
+      const response = await api<{ transaction: Transaction }>('/api/transactions', { method: 'POST', body: data });
       toast.success(
         chosen === 'draft' ? 'Draft saved' : type === 'income' ? 'Income submitted for verification' : 'Expense submitted for review',
         chosen === 'draft' ? 'You can edit this draft until you submit it.' : 'It stays Pending until an administrator reviews the evidence.'
@@ -228,32 +192,7 @@ export function TransactionNewPage() {
             </div>
           </Card>
 
-          <Card className="p-5">
-            <h2 className="font-display text-[14px] font-semibold">Supporting evidence</h2>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-2)]">JPG, JPEG, PNG or PDF up to 8 MB. Files are stored privately outside the web root. File type and content are validated by the server.</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div>
-                <p className="field-label">{type === 'income' ? 'Proof of payment' : 'Receipt'} {type === 'income' && <span className="text-[var(--red)]">*</span>}</p>
-                <input ref={proofInput} id="page-proof-upload" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className="sr-only" disabled={busy} onChange={(e) => pickProof(e.target.files?.[0] || null)} />
-                <label htmlFor="page-proof-upload" className={`flex min-h-[108px] cursor-pointer flex-col items-center justify-center rounded-[24px] border border-dashed px-4 py-4 text-center transition ${errors.proof ? 'border-zinc-400/60 bg-zinc-400/[0.04]' : 'border-[var(--border-strong)] bg-[var(--card-2)]/35 hover:border-[var(--purple)]/60'}`}>
-                  <Upload size={19} className="text-[var(--violet)]" />
-                  <span className="mt-2 text-[12.5px] font-medium">{proofFile ? proofFile.name : 'Choose proof file'}</span>
-                  <span className="mt-1 text-[10.5px] text-[var(--muted)]">{proofFile ? `${(proofFile.size / 1024 / 1024).toFixed(2)} MB · click to change` : type === 'income' ? 'Required to submit income' : 'Optional unless receipts are required'}</span>
-                </label>
-                {errors.proof && <p className="mt-1.5 text-[11.5px] text-zinc-400">{errors.proof}</p>}
-              </div>
-              <div>
-                <p className="field-label">Invoice or supporting document (optional)</p>
-                <input ref={invoiceInput} id="page-invoice-upload" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" className="sr-only" disabled={busy} onChange={(e) => pickInvoice(e.target.files?.[0] || null)} />
-                <label htmlFor="page-invoice-upload" className={`flex min-h-[108px] cursor-pointer flex-col items-center justify-center rounded-[24px] border border-dashed px-4 py-4 text-center transition ${errors.invoice ? 'border-zinc-400/60 bg-zinc-400/[0.04]' : 'border-[var(--border-strong)] bg-[var(--card-2)]/35 hover:border-[var(--purple)]/60'}`}>
-                  <FileText size={19} className="text-[var(--violet)]" />
-                  <span className="mt-2 text-[12.5px] font-medium">{invoiceFile ? invoiceFile.name : 'Choose invoice file'}</span>
-                  <span className="mt-1 text-[10.5px] text-[var(--muted)]">{invoiceFile ? `${(invoiceFile.size / 1024 / 1024).toFixed(2)} MB · click to change` : 'Extra context for the reviewer'}</span>
-                </label>
-                {errors.invoice && <p className="mt-1.5 text-[11.5px] text-zinc-400">{errors.invoice}</p>}
-              </div>
-            </div>
-          </Card>
+
         </div>
 
         <div className="min-w-0 space-y-4">
@@ -276,11 +215,11 @@ export function TransactionNewPage() {
               </div>
             </dl>
             <div className="mt-4 rounded-[22px] border border-[var(--border)] bg-[var(--card-2)]/35 p-3 text-[11px] leading-relaxed text-[var(--text-2)]">
-              <ShieldCheck size={13} className="mr-1 inline text-[var(--violet)]" /> {type === 'income' ? 'Income needs proof. It stays Pending until review and can never be self-approved.' : 'Expenses are private. Pending expenses are not deducted from profit until Verified.'}
+              <ShieldCheck size={13} className="mr-1 inline text-[var(--violet)]" /> {type === 'income' ? 'Income records are private.' : 'Expenses are private. Pending expenses are not deducted from profit until Verified.'}
             </div>
             <div className="mt-4">
               {errors.verifyAccurate && <p className="mb-1.5 text-[11.5px] text-zinc-400">{errors.verifyAccurate}</p>}
-              <Checkbox checked={verifyAccurate} onChange={(value) => setVerifyAccurate(value)}>{`I confirm that the amount, currency, date, source and attached proof are accurate and belong to this ${type}. I understand that a false submission can be rejected, reversed or flagged.`}</Checkbox>
+              <Checkbox checked={verifyAccurate} onChange={(value) => setVerifyAccurate(value)}>{`I confirm that the amount, currency, date, source are accurate and belong to this ${type}. I understand that a false submission can be rejected, reversed or flagged.`}</Checkbox>
             </div>
             <div className="mt-5 flex flex-col gap-2">
               <Button type="button" variant="primary" size="lg" icon={ShieldCheck} loading={intent === 'submit'} disabled={busy} onClick={() => void submit('submit')} className="w-full">
@@ -290,7 +229,7 @@ export function TransactionNewPage() {
                 Save draft
               </Button>
             </div>
-            <p className="mt-2 text-center text-[10.5px] text-[var(--muted)]">Submitting as {user?.displayName || 'you'} · {busy ? 'Uploading proof securely...' : 'Nothing is verified automatically.'}</p>
+            <p className="mt-2 text-center text-[10.5px] text-[var(--muted)]">Submitting as {user?.displayName || 'you'} · {busy ? 'Saving...' : 'Nothing is verified automatically.'}</p>
           </Card>
         </div>
       </form>

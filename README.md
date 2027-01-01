@@ -24,6 +24,12 @@ Spotify embeds and external playlist links work independently of account linking
 
 The four THRIVE migrations listed in [the report](THRIVE_REPORT.md) were applied to the existing connected project. The older baseline SQL files predate its migration ledger. Do not blindly replay those baseline files or run a reset against the existing project. Preserve historical records and review migration history before future changes.
 
+## Financial records
+
+Income and expenses are entered as private text and amounts. Financial attachments are no longer accepted. Financial activity earns 5 XP per distinct recorded day, regardless of amount or currency. Public rankings expose only the combined XP and public profile fields. Historical attachments and records remain untouched.
+
+The additive migration `20270101090937_disable_financial_attachment_writes.sql` blocks direct client writes to the existing proofs bucket and metadata. It was applied to the connected THRIVE Supabase project and preserves historical files and read policies. Review migration history before applying it to any other project.
+
 ## Notes
 
 Notifications run while THRIVE is open and require browser permission. Encrypted backups are created locally using a password and can be opened locally as JSON. Opening a backup never writes to the database. PWA installation requires a supported browser and a secure context. Offline mode provides the application shell, while private records require a connection.

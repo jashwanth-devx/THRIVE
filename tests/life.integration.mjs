@@ -29,7 +29,7 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
     create schema storage;
     create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
     create table storage.objects(id text,bucket_id text,name text);`);
-  for(const file of ['202612300001_initial_schema.sql','202612300002_rls_and_storage.sql','20270101080509_life_os_private_records.sql','20270101081012_life_savings_history.sql','20270101081327_preserve_habit_checkins.sql','20270101082139_life_active_member_policies.sql']){
+  for(const file of ['202612300001_initial_schema.sql','202612300002_rls_and_storage.sql','20270101080509_life_os_private_records.sql','20270101081012_life_savings_history.sql','20270101081327_preserve_habit_checkins.sql','20270101082139_life_active_member_policies.sql','20270101090937_disable_financial_attachment_writes.sql']){
     await db.exec((await readFile('supabase/migrations/'+file,'utf8')).replace(/create extension if not exists pgcrypto;/gi,''));
   }
   for(let i=0;i<2;i++){
@@ -37,6 +37,18 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
     await db.query(`insert into profiles(id,auth_user_id,email,password_hash,display_name,username,role,status,joined_at,updated_at)
       values ($1,$2,$3,'supabase-auth',$4,$4,'member','active',now(),now())`,['member-'+i,ids[i],emails[i],'member'+i]);
   }
+  // The restrictive policies block proof writes while leaving existing objects untouched.
+  await db.exec(`alter table storage.objects enable row level security;
+    grant usage on schema storage to authenticated;
+    grant select,insert,update,delete on storage.objects to authenticated;
+    create policy test_allow_storage on storage.objects for all to authenticated using (true) with check (true);
+    insert into storage.objects(id,bucket_id,name) values ('old','proofs','historical.png');
+    set role authenticated;`);
+  await assert.rejects(db.exec("insert into storage.objects values ('new','proofs','new.png')"),/row-level security/i);
+  await db.exec("insert into storage.objects values ('avatar','avatars','avatar.png')");
+  await db.exec("delete from storage.objects where id='old'");
+  await db.exec("reset role");
+  assert.equal((await db.query("select count(*)::int as n from storage.objects where id='old'")).rows[0].n,1);
   await db.query("insert into exchange_rates values ('rate','USD','INR',85,current_date::text,'test',now())");
   await db.exec("set role authenticated; select set_config('request.jwt.claim.sub','"+ids[0]+"',false)");
   await assert.rejects(db.exec("update profiles set xp=999999"),/permission denied/i);
@@ -113,6 +125,18 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
   const money=await req('/api/life/money','POST',{kind:'expense',amount:200,currency:'INR',category:'Food',day,description:'Lunch',payment_method:'Cash'},A);
   assert.equal(money.status,201,JSON.stringify(money.data));
   assert.equal((await req('/api/life/money/'+money.data.id,'DELETE',undefined,B)).status,404);
+  const transaction={kind:'income',amount:987654.32,currency:'USD',category:'Private category',day,description:'Private transaction',payment_method:'Bank'};
+  assert.equal((await req('/api/life/money','POST',{...transaction,proof:'data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAA'},A)).status,422);
+  assert.equal((await req('/api/life/money','POST',{...transaction,description:'data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAA'},A)).status,422);
+  assert.equal((await req('/api/life/money/'+money.data.id,'PATCH',{...transaction,receipt:'image'},A)).status,422);
+  const form=new FormData();form.append('receipt',new Blob(['image'],{type:'image/png'}),'receipt.png');
+  const upload=await fetch(base+'/api/life/money',{method:'POST',headers:{Origin:base,Cookie:A},body:form});
+  assert.equal(upload.status,415);
+  assert.equal((await req('/api/proofs','POST',{},A)).status,404);
+  const income=await req('/api/life/money','POST',transaction,A);
+  assert.equal(income.status,201);
+  assert.equal((await req('/api/life/money/'+income.data.id,'PATCH',{...transaction,description:'Edited'},A)).status,200);
+
   for(const [resource,body] of [
     ['focus',{day,minutes:25,label:'Test'}],
     ['goals',{title:'Hydration',period:'weekly',target:3,progress:0,habit_id:h.data.id,start_date:day}],
@@ -137,11 +161,23 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
   const pref=await req('/api/life/preferences','PUT',prefs,A);assert.equal(pref.status,200,JSON.stringify(pref.data));
   const board=await req('/api/life/public?period=all');assert.equal(board.data.leaderboard.length,1);
   assert.equal(JSON.stringify(board.data).includes('Private'),false);
+  assert.deepEqual(Object.keys(board.data.leaderboard[0]).sort(),['level','name','rank','username','xp']);
+  assert.equal(JSON.stringify(board.data).includes('987654'),false);
+  assert.equal(JSON.stringify(board.data).includes('Private category'),false);
+  // One focus session and one financial day earn 5 XP each, even with two transactions.
+  assert.equal(board.data.leaderboard[0].xp,10);
+  assert.equal((await req('/api/life/snapshot','GET',undefined,A)).data.stats.xp,10);
+  for(const period of ['weekly','monthly']){
+    const ranking=await req('/api/life/public?period='+period);
+    assert.equal(ranking.data.leaderboard[0].xp,10);
+  }
+
   for(const fmt of ['csv','pdf','json']){
     const r=await req('/api/life/export/'+fmt,'GET',undefined,A);
     assert.equal(r.status,200,fmt+' '+(r.status===200?'':JSON.stringify(r.data).slice(0,300)+' '+output.slice(-2500)));
     if(fmt==='pdf')assert.ok(r.data.startsWith('%PDF-'));assert.equal((await req('/api/life/export/'+fmt)).status,401);
   }
+  assert.equal((await req('/api/life/money/'+income.data.id,'DELETE',undefined,A)).status,200);
   const edit=await req('/api/life/money/'+money.data.id,'PATCH',{kind:'expense',amount:250,currency:'INR',category:'Food',day,description:'Lunch',payment_method:'Cash'},A);
   assert.equal(edit.status,200,JSON.stringify(edit.data));
   assert.equal((await req('/api/life/money/'+money.data.id,'DELETE',undefined,A)).status,200);

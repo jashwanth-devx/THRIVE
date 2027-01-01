@@ -200,16 +200,6 @@ async function handleStorage(message) {
   const bucket = String(message.bucket || 'proofs');
   const objectPath = encodeObjectPath(message.path);
   const headers = { apikey: SUPABASE_SECRET, Authorization: `Bearer ${SUPABASE_SECRET}` };
-  if (message.action === 'upload') {
-    const response = await callStorageApi(`/object/${encodeURIComponent(bucket)}/${objectPath}`, {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': message.mime || 'application/octet-stream', 'x-upsert': 'true' },
-      body: Buffer.from(String(message.base64 || ''), 'base64'),
-    });
-    if (!response.ok) throw new Error(`Supabase Storage upload failed (${response.status}).`);
-    await response.text().catch(() => '');
-    return { path: message.path };
-  }
   if (message.action === 'download') {
     const response = await callStorageApi(`/object/${encodeURIComponent(bucket)}/${objectPath}`, {
       method: 'GET',
@@ -222,14 +212,6 @@ async function handleStorage(message) {
     }
     const bytes = Buffer.from(await response.arrayBuffer());
     return { base64: bytes.toString('base64'), contentType: response.headers.get('content-type') || '' };
-  }
-  if (message.action === 'delete') {
-    const response = await callStorageApi(`/object/${encodeURIComponent(bucket)}/${objectPath}`, {
-      method: 'DELETE',
-      headers,
-    });
-    await response.text().catch(() => '');
-    return { deleted: response.status !== 404 };
   }
   throw new Error(`Unknown storage action: ${message.action}`);
 }

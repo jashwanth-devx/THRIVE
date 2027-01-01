@@ -14,6 +14,10 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
 const short = z.string().trim().min(1).max(120);
 const number = z.number().finite().positive().max(1e12);
 const currency = z.enum(['INR','USD']);
+// Financial fields accept text only. Reject common embedded image encodings as well.
+const moneyText = z.string().refine(v => !/data\s*:\s*image\//i.test(v) &&
+  !/(?:^|\s)(?:iVBORw0KGgo|\/9j\/|R0lGOD|UklGR)[A-Za-z0-9+/]{12,}/.test(v),
+  'Image attachments are not supported.');
 const habit = z.object({
   name: short, category: short.default('Personal development'), description: z.string().max(1000).default(''), kind: z.enum(habitKinds),
   unit: short, target: number, period: z.enum(['daily','weekly']),
@@ -25,7 +29,7 @@ const resources = {
   journal: { table: 'life_journal', schema: z.object({ day, reflection: z.string().max(20000).default(''), gratitude: z.string().max(10000).default(''), notes: z.string().max(20000).default('') }), columns: ['day','reflection','gratitude','notes'] },
   focus: { table: 'life_focus', schema: z.object({ day, minutes: z.number().int().min(1).max(1440), label: z.string().max(120).default('') }), columns: ['day','minutes','label'] },
   goals: { table: 'life_goals', schema: z.object({ title: short, period: z.enum(['weekly','monthly']), target: number, progress: z.number().finite().min(0).max(1e12), habit_id: z.string().nullable().default(null), start_date: day }), columns: ['title','period','target','progress','habit_id','start_date'] },
-  money: { table: 'life_money', schema: z.object({ kind: z.enum(['income','expense']), amount: number.max(1e10), currency, category: short, day, description: z.string().max(1000).default(''), payment_method: z.string().max(120).default('') }), columns: ['kind','amount','currency','category','day','description','payment_method'] },
+  money: { table: 'life_money', schema: z.object({ kind: z.enum(['income','expense']), amount: number.max(1e10), currency, category: moneyText.pipe(short), day, description: moneyText.pipe(z.string().max(1000)).default(''), payment_method: moneyText.pipe(z.string().max(120)).default('') }).strict(), columns: ['kind','amount','currency','category','day','description','payment_method'] },
   savings: { table: 'life_savings', schema: z.object({ title: short, target: number.max(1e10), saved: z.number().finite().min(0).max(1e10), currency, due_date: day.nullable().default(null) }), columns: ['title','target','saved','currency','due_date'] },
   budgets: { table: 'budgets', schema: z.object({ category: short, monthly_limit: number.max(1e10), currency }), columns: ['category','monthly_limit','currency'] },
 } as const;
@@ -50,6 +54,23 @@ function syncGoals(member:string,habitId:string){
     AND c.checkin_date::date < g.start_date + CASE WHEN g.period='weekly' THEN interval '7 days' ELSE interval '1 month' END),
     updated_at=now() WHERE g.member_id=? AND g.habit_id=? AND g.archived_at IS NULL`,member,habitId);
 }
+// Financial activity earns a fixed 5 XP per distinct recorded day, regardless of
+// amount, currency, category or number of transactions. Only the total is public.
+const scoreExpression = `(
+  (SELECT count(*) FROM habit_checkins c WHERE c.member_id=p.id AND c.archived_at IS NULL
+    AND c.checkin_date>=b.start::text AND c.checkin_date<=b.finish::text) * 10 +
+  (SELECT count(*) FROM life_focus f WHERE f.member_id=p.id AND f.day BETWEEN b.start AND b.finish) * 5 +
+  (SELECT count(*) FROM life_goals g WHERE g.member_id=p.id AND g.archived_at IS NULL
+    AND g.progress>=g.target AND g.updated_at>=b.start AND g.updated_at<b.finish + interval '1 day') * 20 +
+  (SELECT count(*) FROM (
+    SELECT m.day::text AS day FROM life_money m WHERE m.member_id=p.id AND m.archived_at IS NULL
+      AND m.day BETWEEN b.start AND b.finish
+    UNION
+    SELECT t.original_date AS day FROM transactions t WHERE t.member_id=p.id
+      AND t.type IN ('income','expense') AND t.status='Verified'
+      AND t.original_date BETWEEN b.start::text AND b.finish::text
+  ) financial_days) * 5
+)::int`;
 function snapshot(member: string, today: string) {
   const habits = all<Record<string, any>>('SELECT * FROM habits WHERE member_id = ? AND archived_at IS NULL ORDER BY created_at', member);
   const logs = all<Record<string, any>>('SELECT * FROM habit_measurements WHERE member_id = ? AND archived_at IS NULL ORDER BY day, created_at', member);
@@ -61,10 +82,9 @@ function snapshot(member: string, today: string) {
     const completed = Object.keys(amounts).filter(d=>amounts[d]>=Number(h.target_amount));
     return {...h, amounts, streak: measuredStreaks(amounts,Number(h.target_amount),h.target_period==='weekly',today), scheduled: isScheduled(today,(h.schedule_days as number[] | undefined) || [0,1,2,3,4,5,6],h.start_date,h.end_date)};
   });
-  const score=get<{xp:number}>(`SELECT
-    ((SELECT count(*) FROM habit_checkins WHERE member_id=? AND archived_at IS NULL)*10 +
-     (SELECT count(*) FROM life_focus WHERE member_id=?)*5 +
-     (SELECT count(*) FROM life_goals WHERE member_id=? AND progress>=target)*20)::int AS xp`,member,member,member);
+  const score=get<{xp:number}>(`SELECT ${scoreExpression} AS xp FROM profiles p
+    CROSS JOIN (SELECT ?::date AS start, ?::date AS finish) b WHERE p.id=?`,
+    '0001-01-01',today,member);
   const records: Record<string, unknown> = { habits: result, measurements: logs, today, stats:{xp:score?.xp||0} };
   for (const [key, spec] of Object.entries(resources)) {
     const archive = ['journal','goals','money','savings'].includes(key) ? ' AND archived_at IS NULL' : '';
@@ -80,13 +100,11 @@ lifeRouter.get('/public', asyncRoute(async (req,res) => {
   const today=new Date().toISOString().slice(0,10);
   const start=period==='weekly' ? shiftDay(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7)) : period==='monthly' ? today.slice(0,7)+'-01' : '0001-01-01';
   const rows=all<{display_name:string;username:string;score:number}>(
-    `SELECT p.display_name,p.username,
-      ((SELECT count(*) FROM habit_checkins c WHERE c.member_id=p.id AND c.archived_at IS NULL AND c.checkin_date>=?) * 10 +
-       (SELECT count(*) FROM life_focus f WHERE f.member_id=p.id AND f.day>=?::date) * 5 +
-       (SELECT count(*) FROM life_goals g WHERE g.member_id=p.id AND g.progress>=g.target AND g.updated_at>=?::date) * 20)::int AS score
+    `SELECT p.display_name,p.username,${scoreExpression} AS score
      FROM profiles p JOIN life_preferences f ON f.member_id=p.id
+     CROSS JOIN (SELECT ?::date AS start, ?::date AS finish) b
      WHERE f.leaderboard_opt_in=true AND p.status='active' AND p.is_demo=0
-     ORDER BY score DESC,p.username LIMIT 100`,start,start,start);
+     ORDER BY score DESC,p.username LIMIT 100`,start,today);
   res.json({period,leaderboard: rows.map((r,i)=>({name:r.display_name,username:r.username,xp:r.score,rank:i+1,level:Math.floor(Math.sqrt(r.score/100))+1}))});
 }));
 lifeRouter.use(requireAuth);
@@ -194,6 +212,14 @@ lifeRouter.put('/preferences', asyncRoute(async (req,res) => {
     req.member!.id,'{'+b.widgets.join(',')+'}',b.focus_minutes,b.break_minutes,b.reminders_enabled,b.routine_time,b.leaderboard_opt_in,b.artwork);
   res.json({ok:true});
 }));
+// No multipart or binary financial uploads are accepted.
+lifeRouter.use('/money', (req,res,next) => {
+  if (['POST','PATCH'].includes(req.method) && !req.is('application/json')) {
+    res.status(415).json({error:'Transactions must be submitted as JSON. Attachments are not supported.'});
+    return;
+  }
+  next();
+});
 for (const [name,spec] of Object.entries(resources)) {
   const validateRelation = (body: Record<string,unknown>, member:string) => { if (body.habit_id) checkHabit(String(body.habit_id),member); };
   lifeRouter.post('/'+name, asyncRoute(async (req,res) => {

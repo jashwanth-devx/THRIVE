@@ -7,14 +7,9 @@ import { callStorageBridge } from '../db';
  * the server-only secret key and serves them only through expiring signed links.
  */
 
-export function uploadProofObject(storedName: string, bytes: Buffer, mime: string): void {
-  callStorageBridge({
-    action: 'upload',
-    bucket: PROOF_BUCKET,
-    path: storedName,
-    mime,
-    base64: bytes.toString('base64'),
-  });
+// Historical attachments remain readable. Financial uploads are disabled.
+export function uploadProofObject(_storedName: string, _bytes: Buffer, _mime: string): never {
+  throw new Error('Financial attachments are no longer supported.');
 }
 
 export function downloadProofObject(storedName: string): Buffer {
@@ -26,6 +21,6 @@ export function downloadProofObject(storedName: string): Buffer {
   return Buffer.from(result.base64, 'base64');
 }
 
-export function removeProofObject(storedName: string): void {
-  callStorageBridge({ action: 'delete', bucket: PROOF_BUCKET, path: storedName });
+export function removeProofObject(_storedName: string): never {
+  throw new Error('Historical financial attachments cannot be deleted.');
 }

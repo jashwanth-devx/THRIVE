@@ -6,7 +6,6 @@ import { hashPassword, sha256, ensurePrefs } from './lib/auth';
 import { ACHIEVEMENT_DEFS, evaluateAchievements, recomputeMemberStreak } from './lib/achievements';
 import { finalizePeriod } from './lib/finance';
 import { ensureSupabaseUser } from './lib/supabase';
-import { makeSimplePdf, storeValidatedProof, type ValidatedUpload } from './lib/verification';
 import { addDaysKey, addMonthsKey, getPeriod, monthStartKey, nowIso, shiftAnchor, todayKey } from './lib/time';
 
 function isoAgo(days: number, hours = 0, minutes = 0): string {
@@ -15,45 +14,6 @@ function isoAgo(days: number, hours = 0, minutes = 0): string {
 
 function refFor(dateKey: string, suffix: string): string {
   return `TXN-${dateKey.replace(/-/g, '').slice(2)}-${suffix}`;
-}
-
-function addProof(
-  txId: string,
-  ref: string,
-  originalDate: string,
-  amount: number,
-  currency: 'INR' | 'USD',
-  label: string,
-  ocrOverride?: { amount?: number; date?: string; confidence?: number; text?: string }
-): void {
-  const amountText = `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const lines = [
-    'THRIVE DEMO PAYMENT PROOF',
-    'This is synthetic sample evidence for a development workspace.',
-    `Transaction: ${ref}`,
-    `Date: ${originalDate}`,
-    `Amount: ${amountText}`,
-    `Purpose: ${label}`,
-    'Status: Sample only - not a real payment receipt',
-  ];
-  const pdf = makeSimplePdf(lines);
-  const upload: ValidatedUpload = {
-    ext: 'pdf',
-    mime: 'application/pdf',
-    label: 'PDF',
-    buffer: pdf,
-    originalName: `${ref}-demo-proof.pdf`,
-    size: pdf.length,
-    sha256: sha256(pdf),
-  };
-  const stored = storeValidatedProof(txId, 'proof', upload);
-  const ocrText =
-    ocrOverride?.text ||
-    lines.join('\n');
-  const ocrAmount = ocrOverride?.amount !== undefined ? ocrOverride.amount : amount;
-  const ocrDate = ocrOverride?.date !== undefined ? ocrOverride.date : originalDate;
-  const conf = ocrOverride?.confidence !== undefined ? ocrOverride.confidence : 96;
-  run('UPDATE transaction_proofs SET ocr_text = ?, ocr_amount = ?, ocr_date = ?, ocr_confidence = ? WHERE id = ?', ocrText, ocrAmount, ocrDate, conf, stored.id);
 }
 
 interface SeedTx {
@@ -327,8 +287,6 @@ export async function seedDatabase(): Promise<void> {
         now
       );
 
-      // Synthetic demo proof file + stored OCR details.
-      addProof(t.id, ref, originalDate, t.amount, t.currency, t.proofLabel || t.description, t.ocrOverride);
 
       if (t.status === 'Verified') {
         run(

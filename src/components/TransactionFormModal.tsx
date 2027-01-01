@@ -1,22 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
-  CalendarDays,
-  CheckCircle2,
-  FileText,
-  Image as ImageIcon,
   Info,
-  Landmark,
   Loader2,
   Receipt,
   ShieldCheck,
-  Upload,
   Wallet,
-  X,
 } from 'lucide-react';
 import {
   Alert,
-  Badge,
   Button,
   Checkbox,
   Field,
@@ -29,7 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { ApiError, api, errorFields, errorMessage } from '../lib/api';
 import { useFetch } from '../lib/hooks';
-import { cn, fileSize, formatMoney, todayKey } from '../lib/format';
+import { cn, formatMoney, todayKey } from '../lib/format';
 import {
   EXPENSE_CATEGORIES,
   INCOME_SOURCES,
@@ -38,113 +30,6 @@ import {
   incomeSchema,
 } from '../shared/validation';
 import type { Project, Transaction } from '../shared/types';
-
-const MAX_BYTES = 8 * 1024 * 1024;
-const ACCEPT = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf';
-
-function validatePickedFile(file: File | null): string | null {
-  if (!file) return null;
-  const ext = file.name.toLowerCase().split('.').pop() || '';
-  if (!['jpg', 'jpeg', 'png', 'pdf'].includes(ext)) return 'Use a JPG, JPEG, PNG or PDF file.';
-  if (file.size > MAX_BYTES) return 'File is too large. Maximum size is 8 MB.';
-  if (file.size === 0) return 'The selected file is empty.';
-  return null;
-}
-
-function FileDrop({
-  id,
-  label,
-  hint,
-  file,
-  onPick,
-  error,
-  existingName,
-  required,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  file: File | null;
-  onPick: (file: File | null) => void;
-  error?: string;
-  existingName?: string;
-  required?: boolean;
-}) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const isImage = !!file && file.type.startsWith('image/');
-
-  useEffect(() => {
-    if (!file || !isImage) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file, isImage]);
-
-  return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="field-label !mb-0">
-          {label}
-          {required && <span className="ml-0.5 text-[var(--red)]">*</span>}
-        </span>
-        {file && (
-          <button type="button" onClick={() => onPick(null)} className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-2)] hover:text-zinc-400">
-            <X size={12} /> Remove
-          </button>
-        )}
-      </div>
-      <input
-        ref={inputRef}
-        id={id}
-        type="file"
-        accept={ACCEPT}
-        className="hidden"
-        onChange={(event) => {
-          const picked = event.target.files?.[0] || null;
-          onPick(picked);
-          event.target.value = '';
-        }}
-      />
-      {!file ? (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className={cn(
-            'flex w-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed px-4 py-5 text-center transition hover:border-[var(--purple)] hover:bg-[var(--purple-soft)]/40',
-            error ? 'border-zinc-400/60' : 'border-[var(--border-strong)]'
-          )}
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--purple-soft)] text-[var(--violet)]"><Upload size={16} /></span>
-          <span className="text-[12.5px] font-medium text-[var(--text)]">Click to choose a file</span>
-          <span className="text-[11px] text-[var(--muted)]">{hint} · JPG, PNG or PDF · up to 8 MB</span>
-          {existingName && <span className="mt-1 text-[11px] text-zinc-300">Current file: {existingName} (add a new file only to replace it)</span>}
-        </button>
-      ) : (
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-2)]/50 p-3">
-          {isImage && previewUrl ? (
-            <img src={previewUrl} alt="Selected proof preview" className="h-16 w-16 shrink-0 rounded-xl border border-[var(--border)] object-cover" />
-          ) : (
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--violet)]">
-              {file.type === 'application/pdf' ? <FileText size={22} /> : <ImageIcon size={22} />}
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-medium text-[var(--text)]">{file.name}</p>
-            <p className="mt-0.5 text-[11px] text-[var(--muted)]">{fileSize(file.size)} · Ready to upload privately</p>
-            <button type="button" onClick={() => inputRef.current?.click()} className="mt-1 text-[11px] font-medium text-[var(--violet)] hover:underline">
-              Choose a different file
-            </button>
-          </div>
-        </div>
-      )}
-      {error && <p className="mt-1 text-[11.5px] font-medium text-zinc-400" role="alert">{error}</p>}
-    </div>
-  );
-}
 
 export function TransactionFormModal({
   open,
@@ -176,8 +61,6 @@ export function TransactionFormModal({
   const [customerName, setCustomerName] = useState('');
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
   const [verifyAccurate, setVerifyAccurate] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -194,8 +77,6 @@ export function TransactionFormModal({
     setErrors({});
     setFormError(null);
     setIntent(null);
-    setProofFile(null);
-    setInvoiceFile(null);
     if (initial) {
       setType(initial.type === 'expense' ? 'expense' : 'income');
       setAmount(String(initial.amount));
@@ -230,8 +111,6 @@ export function TransactionFormModal({
   }, [open, initial, initialType, defaultProjectId]);
 
   const selectedProject = useMemo(() => projects.find((p) => p.id === projectId), [projects, projectId]);
-  const existingProof = initial?.proofs?.find((p) => p.kind === 'proof');
-  const existingInvoice = initial?.proofs?.find((p) => p.kind === 'invoice');
 
   const numericAmount = Number(amount);
   const base = fx?.baseCurrency || 'INR';
@@ -239,19 +118,6 @@ export function TransactionFormModal({
     Number.isFinite(numericAmount) && numericAmount > 0 && currency !== base && fx?.rates?.[currency]
       ? numericAmount * fx.rates[currency]
       : null;
-
-  const pickProof = (file: File | null) => {
-    const err = validatePickedFile(file);
-    setErrors((prev) => ({ ...prev, proof: err || '' }));
-    if (err) return;
-    setProofFile(file);
-  };
-  const pickInvoice = (file: File | null) => {
-    const err = validatePickedFile(file);
-    setErrors((prev) => ({ ...prev, invoice: err || '' }));
-    if (err) return;
-    setInvoiceFile(file);
-  };
 
   const submit = async (chosen: 'draft' | 'submit') => {
     setFormError(null);
@@ -281,10 +147,7 @@ export function TransactionFormModal({
       }
     }
     if (chosen === 'submit' && (!amount || Number(amount) <= 0)) nextErrors.amount = 'Enter an amount greater than zero.';
-    if (chosen === 'submit' && type === 'income' && !proofFile && !existingProof) nextErrors.proof = 'Upload proof of payment before submitting.';
     if (chosen === 'submit' && !verifyAccurate) nextErrors.verifyAccurate = 'Confirm that the information is accurate.';
-    if (errors.proof) nextErrors.proof = errors.proof;
-    if (errors.invoice) nextErrors.invoice = errors.invoice;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setIntent(null);
@@ -292,18 +155,10 @@ export function TransactionFormModal({
     }
     setIntent(chosen);
 
-    const form = new FormData();
-    for (const [key, value] of Object.entries(data)) {
-      if (value === undefined || value === null) continue;
-      form.append(key, value instanceof Date ? value.toISOString() : String(value));
-    }
-    if (proofFile) form.append('proof', proofFile);
-    if (invoiceFile) form.append('invoice', invoiceFile);
-
     try {
       const response = isEdit
-        ? await api<{ transaction: Transaction }>(`/api/transactions/${initial!.id}`, { method: 'PATCH', body: form })
-        : await api<{ transaction: Transaction }>('/api/transactions', { method: 'POST', body: form });
+        ? await api<{ transaction: Transaction }>(`/api/transactions/${initial!.id}`, { method: 'PATCH', body: data })
+        : await api<{ transaction: Transaction }>('/api/transactions', { method: 'POST', body: data });
       toast.success(
         chosen === 'draft' ? 'Draft saved' : type === 'income' ? 'Income submitted for verification' : 'Expense submitted for review',
         chosen === 'draft'
@@ -333,7 +188,7 @@ export function TransactionFormModal({
       open={open}
       onClose={busy ? () => undefined : onClose}
       title={isEdit ? 'Edit draft' : type === 'income' ? 'Add income' : 'Add expense'}
-      subtitle={isEdit ? `${initial?.ref} · Draft` : 'Step 1–4: enter the real amount, connect it to a project, attach proof and confirm.'}
+      subtitle={isEdit ? `${initial?.ref} · Draft` : 'Step 1–4: Enter the amount, add context and confirm.'}
       size="lg"
       hideClose={busy}
       footer={
@@ -466,40 +321,11 @@ export function TransactionFormModal({
           </Field>
         </section>
 
-        {/* 3 Proof */}
         <section>
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--purple-soft)] text-[11px] font-bold text-[var(--violet)]">3</span>
-            <h3 className="font-display text-[14px] font-semibold">Proof and confirmation</h3>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FileDrop
-              id="proof-upload"
-              label={type === 'income' ? 'Proof of payment' : 'Receipt or invoice'}
-              hint={type === 'income' ? 'Required to submit. Bank, UPI, processor or invoice proof.' : 'Optional unless the community requires receipts.'}
-              file={proofFile}
-              onPick={pickProof}
-              error={errors.proof}
-              existingName={existingProof?.fileName}
-              required={type === 'income'}
-            />
-            <FileDrop
-              id="invoice-upload"
-              label="Supporting invoice or receipt"
-              hint="Optional extra document for the reviewer."
-              file={invoiceFile}
-              onPick={pickInvoice}
-              error={errors.invoice}
-              existingName={existingInvoice?.fileName}
-            />
-          </div>
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-2)]/35 px-3 py-2.5 text-[11.5px] leading-relaxed text-[var(--text-2)]">
-            <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[var(--violet)]" />
-            <span>Proof files stay private. Only you and authorized reviewers can open them through short-lived links. Never upload a bank password, OTP, card PIN or full card number.</span>
-          </div>
+          <h3 className="font-display text-[14px] font-semibold">Confirmation</h3>
           <div className="mt-3">
             <Checkbox checked={verifyAccurate} onChange={(value) => { setVerifyAccurate(value); setErrors((prev) => ({ ...prev, verifyAccurate: '' })); }}>
-              I confirm that the amount, currency, date, source and attached proof are accurate and belong to this {type}. I understand that a false submission can be rejected, reversed or flagged.
+              I confirm that the amount, currency, date, source are accurate and belong to this {type}. I understand that a false submission can be rejected, reversed or flagged.
             </Checkbox>
             {errors.verifyAccurate && <p className="mt-1 text-[11.5px] font-medium text-zinc-400" role="alert">{errors.verifyAccurate}</p>}
           </div>
@@ -509,7 +335,7 @@ export function TransactionFormModal({
         {busy && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-2)]/40 px-3 py-2.5 text-[12px] text-[var(--text-2)]">
             <Loader2 size={14} className="animate-spin text-[var(--violet)]" />
-            {intent === 'draft' ? 'Saving draft...' : 'Uploading proof securely and saving submission...'}
+            {intent === 'draft' ? 'Saving draft...' : 'Saving submission...'}
           </div>
         )}
       </form>

@@ -396,7 +396,7 @@ function LeaderboardPage(){
     let live=true;api<{leaderboard:Row[]}>('/api/life/public?period='+period).then(r=>{if(live){setRows(r.leaderboard);setError('');}}).catch(e=>{if(live)setError(errorMessage(e));});
     return ()=>{live=false;};
   },[period]);
-  return <section className="life-panel"><div className="life-section-head"><div><h2>Community rankings</h2><p>Opt-in scores from completed habits, focus sessions and goals.</p></div>
+  return <section className="life-panel"><div className="life-section-head"><div><h2>Community rankings</h2><p>Opt-in scores from habits, focus, goals and financial activity. Financial activity earns 5 XP per recorded day, regardless of amount.</p></div>
     <select className="field-input compact" aria-label="Ranking period" value={period} onChange={e=>setPeriod(e.target.value)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="all">All time</option></select></div>
     {error&&<p role="alert">{error}</p>}{rows.map(r=><div className="life-list-row" key={r.username}><span>#{r.rank} · {r.name}</span><span>Level {r.level} · {r.xp} XP</span></div>)}
     {!rows.length&&!error&&<p className="life-muted">No participants have opted in yet.</p>}
