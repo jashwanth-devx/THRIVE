@@ -12,6 +12,7 @@
  */
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { databaseOptions } from './supabase-db-tls.mjs';
 
 const URL_BASE = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SECRET = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -22,15 +23,6 @@ if (!URL_BASE || !SECRET || !DB_URL) {
   process.exit(1);
 }
 
-function sslConfig(url) {
-  try {
-    const host = new URL(url).hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return undefined;
-  } catch {
-    // fall through
-  }
-  return { rejectUnauthorized: false };
-}
 
 const adminHeaders = {
   apikey: SECRET,
@@ -63,7 +55,7 @@ const memberPassword = process.env.MEMBER_PASSWORD || '';
 
 if (!ownerPassword || !memberPassword) throw new Error('Explicit owner and member passwords are required.');
 
-const client = new pg.Client({ connectionString: DB_URL, ssl: sslConfig(DB_URL) });
+const client = new pg.Client(databaseOptions(DB_URL));
 await client.connect();
 try {
   const profiles = await client.query(

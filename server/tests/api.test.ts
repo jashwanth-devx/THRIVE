@@ -45,18 +45,15 @@ const adminHeaders = {
 };
 let sqlClient: pg.Client | null = null;
 
-function sslFor(url: string) {
-  try {
-    const host = new URL(url).hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return undefined;
-  } catch {
-    // use ssl
-  }
-  return { rejectUnauthorized: false };
+function databaseOptions(url: string) {
+  const u = new URL(url);
+  if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return { connectionString: url };
+  for (const key of ['ssl','sslmode','sslcert','sslkey','sslrootcert','uselibpqcompat']) u.searchParams.delete(key);
+  return { connectionString: u.toString(), ssl: { rejectUnauthorized: true, ...(process.env.SUPABASE_DB_CA ? { ca: process.env.SUPABASE_DB_CA } : {}) } };
 }
 
 async function setupTestResources(): Promise<void> {
-  sqlClient = new pg.Client({ connectionString: SUPABASE_DB_URL, ssl: sslFor(SUPABASE_DB_URL) });
+  sqlClient = new pg.Client(databaseOptions(SUPABASE_DB_URL));
   await sqlClient.connect();
   await sqlClient.query(`create schema if not exists "${SCHEMA}"`);
   let schemaSql = fs.readFileSync(path.join(ROOT, 'supabase', 'migrations', '202612300001_initial_schema.sql'), 'utf8');
@@ -99,7 +96,7 @@ async function cleanupTestResources(): Promise<void> {
     // best effort
   }
   try {
-    const cleanup = new pg.Client({ connectionString: SUPABASE_DB_URL, ssl: sslFor(SUPABASE_DB_URL) });
+    const cleanup = new pg.Client(databaseOptions(SUPABASE_DB_URL));
     await cleanup.connect();
     try {
       await cleanup.query(`drop schema if exists "${SCHEMA}" cascade`);

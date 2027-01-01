@@ -3,7 +3,7 @@
  * Apply the prepared THRIVE SQL migrations to the Supabase PostgreSQL database.
  *
  * Requires SUPABASE_DB_URL (server-side secret). Each migration runs in its own
- * transaction and every statement is idempotent (create if not exists / replace).
+ * transaction and is recorded in the existing migration ledger.
  *
  * Usage:
  *   node scripts/apply-supabase-migrations.mjs
@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
+import { databaseOptions } from './supabase-db-tls.mjs';
 
 const ROOT = process.cwd();
 const MIGRATIONS_DIR = path.join(ROOT, 'supabase', 'migrations');
@@ -23,17 +24,8 @@ if (!DB_URL) {
   process.exit(1);
 }
 
-function sslConfig(url) {
-  try {
-    const host = new URL(url).hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return undefined;
-  } catch {
-    // fall through to ssl
-  }
-  return { rejectUnauthorized: false };
-}
 
-const client = new pg.Client({ connectionString: DB_URL, ssl: sslConfig(DB_URL) });
+const client = new pg.Client(databaseOptions(DB_URL));
 
 const EXPECTED_TABLES = [
   'profiles', 'sessions', 'password_resets', 'invitations', 'projects', 'project_members',
@@ -81,13 +73,24 @@ async function verify() {
 async function main() {
   await client.connect();
   if (!VERIFY_ONLY) {
+    const ledger = await client.query("select to_regclass('supabase_migrations.schema_migrations') is not null as present, to_regclass('public.profiles') is not null as existing");
+    if (!ledger.rows[0].present || !ledger.rows[0].existing) {
+      throw new Error('An existing THRIVE schema and migration ledger are required. Review the baseline manually.');
+    }
+    const applied = new Set((await client.query('select version from supabase_migrations.schema_migrations')).rows.map(r => r.version));
+    if (!applied.size) throw new Error('The migration ledger is empty. Review the baseline before applying changes.');
     const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
     for (const file of files) {
+      const version = file.split('_')[0].split('.')[0];
+      // These baseline files predate this project's migration ledger.
+      if (applied.has(version) || ['202612300001','202612300002'].includes(version)) continue;
       const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
       console.log(`Applying ${file} ...`);
       await client.query('begin');
       try {
         await client.query(sql);
+        await client.query('insert into supabase_migrations.schema_migrations(version,name,statements) values ($1,$2,$3)',
+          [version, file.slice(version.length + 1, -4), [sql]]);
         await client.query('commit');
         console.log(`  applied ${file}`);
       } catch (error) {

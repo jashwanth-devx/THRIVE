@@ -11,6 +11,7 @@
  */
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { databaseOptions } from './supabase-db-tls.mjs';
 
 const URL_BASE = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const PUB = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
@@ -21,15 +22,6 @@ if (!URL_BASE || !PUB || !SECRET || !DB_URL) {
   process.exit(1);
 }
 
-function sslFor(url) {
-  try {
-    const host = new URL(url).hostname;
-    if (host === 'localhost' || host === '127.0.0.1') return undefined;
-  } catch {
-    // use ssl
-  }
-  return { rejectUnauthorized: false };
-}
 
 const adminHeaders = { apikey: SECRET, Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' };
 const runId = crypto.randomBytes(4).toString('hex');
@@ -49,7 +41,7 @@ const proofPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0
 
 const createdAuthIds = [];
 const results = [];
-const db = new pg.Client({ connectionString: DB_URL, ssl: sslFor(DB_URL) });
+const db = new pg.Client(databaseOptions(DB_URL));
 
 function check(name, condition, detail = '') {
   results.push({ name, ok: Boolean(condition), detail });
