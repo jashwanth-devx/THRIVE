@@ -879,8 +879,35 @@ export function finalizePeriod(periodType: PeriodType, anchorKey: string, finali
   if (new Date(period.endIso).getTime() > Date.now()) {
     throw new HttpError(409, 'This period has not ended yet.', 'PERIOD_ACTIVE');
   }
+  // Already archived periods keep their immutable snapshots; avoid recomputing them.
+  const archivedPeriod = get<{ id: string; finalized_at: string | null }>(
+    'SELECT id, finalized_at FROM leaderboard_periods WHERE period_type = ? AND period_key = ?',
+    periodType,
+    period.key
+  );
+  if (archivedPeriod?.finalized_at) {
+    return readSnapshot(period, 'profit') || [];
+  }
   // Never archive an empty period. A workspace with no verified activity must not gain
-  // synthetic zero-value leaderboard history or placeholder ranks.
+  // synthetic zero-value leaderboard history or placeholder ranks. Check cheap
+  // counts first so startup does not recompute every empty historical period.
+  const periodActivity = get<{ c: number }>(
+    `SELECT (
+       (SELECT COUNT(*) FROM transactions WHERE status = 'Verified' AND verified_at >= ? AND verified_at < ?) +
+       (SELECT COUNT(*) FROM tasks WHERE status = 'Completed' AND completed_at >= ? AND completed_at < ?) +
+       (SELECT COUNT(*) FROM goals WHERE status = 'Completed' AND completed_at >= ? AND completed_at < ?) +
+       (SELECT COUNT(*) FROM activities WHERE activity_date >= ? AND activity_date < ?)
+     ) AS c`,
+    period.startIso,
+    period.endIso,
+    period.startIso,
+    period.endIso,
+    period.startIso,
+    period.endIso,
+    period.startKey,
+    period.endKeyExclusive
+  )?.c ?? 0;
+  if (periodActivity === 0) return [];
   const computed = LEADERBOARD_METRICS.map((metric) => ({ metric, rows: computeRankedRows(period, metric) }));
   const hasRealActivity = computed.some((entry) =>
     entry.rows.some(
@@ -970,6 +997,18 @@ export function finalizePeriod(periodType: PeriodType, anchorKey: string, finali
 
 /** Finalize any ended weekly/monthly periods that have not been archived yet. */
 export function finalizeDuePeriods(): void {
+  // If the whole workspace has no verified/completed activity, no period can
+  // produce a real snapshot. Skip the loop and its network round trips.
+  const anyActivity =
+    get<{ c: number }>(
+      `SELECT (
+         (SELECT COUNT(*) FROM transactions WHERE status = 'Verified') +
+         (SELECT COUNT(*) FROM tasks WHERE status = 'Completed') +
+         (SELECT COUNT(*) FROM goals WHERE status = 'Completed') +
+         (SELECT COUNT(*) FROM activities)
+       ) AS c`
+    )?.c ?? 0;
+  if (anyActivity === 0) return;
   const today = todayKey();
   for (const periodType of ['weekly', 'monthly', 'season'] as const) {
     for (let back = 1; back <= 8; back++) {

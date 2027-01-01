@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { all, get, getSetting, run } from '../db';
-import { OCR_ENABLED, OCR_MAX_FILE_MB, PROOFS_DIR } from '../config';
+import { OCR_ENABLED, OCR_MAX_FILE_MB } from '../config';
+import { downloadProofObject, removeProofObject, uploadProofObject } from './proof-storage';
 import { nowIso, todayKey, daysBetween } from './time';
 import { isValidDateKey } from '../../src/shared/validation';
 
@@ -64,33 +64,38 @@ export function validateUpload(file: Express.Multer.File | undefined): Validated
   };
 }
 
-export function proofFilePath(storedName: string): string {
-  return path.join(PROOFS_DIR, storedName);
-}
-
 export function storeValidatedProof(
   transactionId: string,
   kind: 'proof' | 'invoice',
   upload: ValidatedUpload
 ): { id: string; storedName: string } {
   const id = crypto.randomUUID();
-  const dir = path.join(PROOFS_DIR, transactionId);
-  fs.mkdirSync(dir, { recursive: true });
   const storedName = `${transactionId}/${id}.${upload.ext}`;
-  fs.writeFileSync(path.join(PROOFS_DIR, storedName), upload.buffer, { mode: 0o600 });
-  run(
-    `INSERT INTO transaction_proofs (id, transaction_id, kind, file_name, stored_name, mime_type, size, sha256, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id,
-    transactionId,
-    kind,
-    upload.originalName,
-    storedName,
-    upload.mime,
-    upload.size,
-    upload.sha256,
-    nowIso()
-  );
+  // Upload to the private Supabase Storage bucket first, then record metadata.
+  uploadProofObject(storedName, upload.buffer, upload.mime);
+  try {
+    run(
+      `INSERT INTO transaction_proofs (id, transaction_id, kind, file_name, stored_name, mime_type, size, sha256, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      transactionId,
+      kind,
+      upload.originalName,
+      storedName,
+      upload.mime,
+      upload.size,
+      upload.sha256,
+      nowIso()
+    );
+  } catch (error) {
+    // Do not leave an orphan object if the metadata insert fails.
+    try {
+      removeProofObject(storedName);
+    } catch {
+      // ignore cleanup error and keep the original failure
+    }
+    throw error;
+  }
   return { id, storedName };
 }
 
@@ -346,9 +351,12 @@ export async function runRiskScan(transactionId: string): Promise<void> {
   let ocrRan = false;
 
   for (const proof of proofs) {
-    const filePath = proofFilePath(proof.stored_name);
-    if (!fs.existsSync(filePath)) continue;
-    const buffer = fs.readFileSync(filePath);
+    let buffer: Buffer;
+    try {
+      buffer = downloadProofObject(proof.stored_name);
+    } catch {
+      continue;
+    }
     let text = '';
     let confidence = 0;
     if (proof.mime_type === 'application/pdf') {

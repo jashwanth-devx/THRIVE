@@ -5,6 +5,7 @@ import { getExchangeRate, round2 } from './lib/finance';
 import { hashPassword, sha256, ensurePrefs } from './lib/auth';
 import { ACHIEVEMENT_DEFS, evaluateAchievements, recomputeMemberStreak } from './lib/achievements';
 import { finalizePeriod } from './lib/finance';
+import { ensureSupabaseUser } from './lib/supabase';
 import { makeSimplePdf, storeValidatedProof, type ValidatedUpload } from './lib/verification';
 import { addDaysKey, addMonthsKey, getPeriod, monthStartKey, nowIso, shiftAnchor, todayKey } from './lib/time';
 
@@ -83,22 +84,34 @@ interface SeedTx {
 }
 
 export async function seedDatabase(): Promise<void> {
-  // Achievement catalog is safe to upsert on every start.
-  for (const a of ACHIEVEMENT_DEFS) {
-    run(
-      'INSERT OR IGNORE INTO achievements (id, code, title, description, icon, xp, tier) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      `ach-${a.code}`,
-      a.code,
-      a.title,
-      a.description,
-      a.icon,
-      a.xp,
-      a.tier
-    );
-  }
+  // Achievement catalog is safe to upsert on every start (one round trip).
+  const achievementValues = ACHIEVEMENT_DEFS.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+  run(
+    `INSERT INTO achievements (id, code, title, description, icon, xp, tier) VALUES ${achievementValues} ON CONFLICT (id) DO NOTHING`,
+    ...ACHIEVEMENT_DEFS.flatMap((a) => [`ach-${a.code}`, a.code, a.title, a.description, a.icon, a.xp, a.tier])
+  );
 
   const existing = get<{ c: number }>('SELECT COUNT(*) AS c FROM profiles')?.c ?? 0;
   if (existing > 0) return;
+
+  // Every account gets a Supabase Auth identity so RLS can map auth.uid() to its profile.
+  const ownerAuth = await ensureSupabaseUser(SEED.ownerEmail, SEED.ownerPassword, {
+    display_name: SEED.ownerName,
+    thrive_profile_id: 'm-owner',
+    role: 'owner',
+  });
+  const riyaAuth = await ensureSupabaseUser(SEED.memberEmail, SEED.memberPassword, {
+    display_name: SEED.memberName,
+    thrive_profile_id: 'm-riya',
+    role: 'admin',
+  });
+  const kabirAuth = SEED.demoData
+    ? await ensureSupabaseUser(SEED.demoMemberEmail, SEED.demoMemberPassword, {
+        display_name: SEED.demoMemberName,
+        thrive_profile_id: 'm-kabir',
+        role: 'member',
+      })
+    : null;
 
   const usdRate = await getExchangeRate('USD', 'INR');
   const usdInr = usdRate.rate || 88.5;
@@ -129,11 +142,12 @@ export async function seedDatabase(): Promise<void> {
 
     // Real seed accounts (the owner and one co-admin). The third account is clearly demo-only.
     run(
-      `INSERT INTO profiles (id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, xp, is_demo, joined_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'owner', 'active', 1, 0, 0, ?, ?)`,
+      `INSERT INTO profiles (id, auth_user_id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, xp, is_demo, joined_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'owner', 'active', 1, 0, 0, ?, ?)`,
       ownerId,
+      ownerAuth.id,
       SEED.ownerEmail,
-      hashPassword(SEED.ownerPassword),
+      'supabase-auth',
       SEED.ownerName,
       ownerUsername,
       'Building useful products, one verified week at a time.',
@@ -142,11 +156,12 @@ export async function seedDatabase(): Promise<void> {
       now
     );
     run(
-      `INSERT INTO profiles (id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, xp, is_demo, joined_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', 'active', 1, 0, 0, ?, ?)`,
+      `INSERT INTO profiles (id, auth_user_id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, xp, is_demo, joined_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'admin', 'active', 1, 0, 0, ?, ?)`,
       riyaId,
+      riyaAuth.id,
       SEED.memberEmail,
-      hashPassword(SEED.memberPassword),
+      'supabase-auth',
       SEED.memberName,
       riyaUsername,
       'Co-founder. Content strategist. Helping local brands grow with clarity.',
@@ -156,12 +171,13 @@ export async function seedDatabase(): Promise<void> {
     );
     if (SEED.demoData) {
       run(
-        `INSERT INTO profiles (id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, xp, is_demo, joined_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'member', 'active', 1, 0, 1, ?, ?)`,
+        `INSERT INTO profiles (id, auth_user_id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, xp, is_demo, joined_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'member', 'active', 1, 0, 1, ?, ?)`,
         kabirId,
-        'kabir@thrive.local',
-        hashPassword('ThriveMember#2026'),
-        'Kabir Shah',
+        kabirAuth!.id,
+        SEED.demoMemberEmail,
+        'supabase-auth',
+        SEED.demoMemberName,
         kabirUsername,
         'Motion designer turning quiet brands into memorable stories.',
         '#71717a',
@@ -690,9 +706,11 @@ export async function seedDatabase(): Promise<void> {
       const prevWeekAnchor = shiftAnchor('weekly', today, -1);
       const prevWeek = getPeriod('weekly', prevWeekAnchor);
       finalizePeriod('weekly', prevWeek.startKey, null);
-      const prevMonthAnchor = shiftAnchor('monthly', today, -1);
-      const prevMonth = getPeriod('monthly', prevMonthAnchor);
-      finalizePeriod('monthly', prevMonth.startKey, null);
+      if (process.env.SEED_SKIP_PREV_MONTH !== 'true') {
+        const prevMonthAnchor = shiftAnchor('monthly', today, -1);
+        const prevMonth = getPeriod('monthly', prevMonthAnchor);
+        finalizePeriod('monthly', prevMonth.startKey, null);
+      }
     } catch (error) {
       console.error('[seed] Could not archive previous periods', error);
     }

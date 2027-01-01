@@ -1,6 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { Router, type Request } from 'express';
 import multer from 'multer';
 import { all, get, getSettings, run, tx } from '../db';
@@ -35,12 +33,12 @@ import {
   getBaseCurrency,
 } from '../lib/finance';
 import {
-  proofFilePath,
   queueRiskScan,
   storeValidatedProof,
   validateUpload,
   type ValidatedUpload,
 } from '../lib/verification';
+import { downloadProofObject, removeProofObject } from '../lib/proof-storage';
 import { evaluateAchievements } from '../lib/achievements';
 import { nowIso, todayKey } from '../lib/time';
 import {
@@ -690,7 +688,7 @@ transactionsRouter.patch(
         if (!upload) return;
         for (const p of existingProofs.filter((x) => x.kind === kind)) {
           run('DELETE FROM transaction_proofs WHERE id = ?', p.id);
-          toUnlink.push(proofFilePath(p.stored_name));
+          toUnlink.push(p.stored_name);
         }
         storeValidatedProof(existing.id, kind, upload);
       };
@@ -727,11 +725,11 @@ transactionsRouter.patch(
       );
       if (submitting) run('DELETE FROM verification_flags WHERE transaction_id = ?', existing.id);
     });
-    for (const file of toUnlink) {
+    for (const storedName of toUnlink) {
       try {
-        fs.unlinkSync(file);
+        removeProofObject(storedName);
       } catch {
-        // best-effort cleanup of replaced draft proof files
+        // best-effort cleanup of replaced draft proof objects
       }
     }
 
@@ -1202,14 +1200,18 @@ proofsRouter.get('/signed/:proofId', (req, res, next) => {
       proofId
     );
     if (!proof) throw new HttpError(404, 'Proof not found.', 'NOT_FOUND');
-    const filePath = proofFilePath(proof.stored_name);
-    if (!fs.existsSync(filePath)) throw new HttpError(404, 'Proof file is missing.', 'NOT_FOUND');
+    let bytes: Buffer;
+    try {
+      bytes = downloadProofObject(proof.stored_name);
+    } catch {
+      throw new HttpError(404, 'Proof file is missing.', 'NOT_FOUND');
+    }
     res.setHeader('Content-Type', proof.mime_type);
     res.setHeader('Content-Disposition', `inline; filename="${proof.file_name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120)}"`);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (proof.mime_type === 'application/pdf') res.setHeader('Content-Security-Policy', 'sandbox');
-    res.sendFile(filePath);
+    res.send(bytes);
   } catch (error) {
     next(error);
   }

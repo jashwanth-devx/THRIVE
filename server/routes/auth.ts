@@ -12,18 +12,22 @@ import {
   findProfileByEmail,
   findProfileById,
   getPrefs,
-  hashPassword,
   hashToken,
   ipOf,
   logAudit,
   logSecurity,
   publicBaseUrl,
   requireAuth,
-  token,
   toMember,
-  verifyPassword,
   type ProfileRow,
 } from '../lib/auth';
+import {
+  createSupabaseUser,
+  deleteSupabaseUser,
+  updateSupabasePassword,
+  verifySupabasePassword,
+  type SupabaseAuthUser,
+} from '../lib/supabase';
 import { rateLimit } from '../lib/rateLimit';
 import { getBaseCurrency, getExchangeRate } from '../lib/finance';
 import { nowIso, todayKey } from '../lib/time';
@@ -82,11 +86,23 @@ authRouter.post(
       throw new HttpError(429, 'Too many login attempts. Wait a few minutes and try again.', 'RATE_LIMITED');
     }
     const profile = findProfileByEmail(body.email);
-    // Always run a scrypt comparison to reduce timing differences for unknown emails.
-    const dummyHash = hashPassword('not-a-real-password-000');
-    const valid = verifyPassword(body.password, profile?.password_hash || dummyHash);
-    if (!profile || !valid) {
+    let authUser: SupabaseAuthUser | null = null;
+    try {
+      authUser = await verifySupabasePassword(body.email, body.password);
+    } catch (error) {
+      console.error('[auth] Supabase sign-in failed', error);
+      throw new HttpError(503, 'Sign-in is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
+    if (!profile || !authUser) {
       logSecurity(profile?.id, 'login_failed', `Invalid password for ${body.email}`, ip);
+      throw new HttpError(401, 'Email or password is incorrect.', 'BAD_CREDENTIALS');
+    }
+    if (!profile.auth_user_id) {
+      // Heal a missing link only after Supabase Auth verified this email's password.
+      run('UPDATE profiles SET auth_user_id = ?, updated_at = ? WHERE id = ? AND auth_user_id IS NULL', authUser.id, nowIso(), profile.id);
+      profile.auth_user_id = authUser.id;
+    } else if (profile.auth_user_id !== authUser.id) {
+      logSecurity(profile.id, 'login_failed', 'Auth account mapping mismatch', ip);
       throw new HttpError(401, 'Email or password is incorrect.', 'BAD_CREDENTIALS');
     }
     if (profile.status !== 'active') {
@@ -147,30 +163,55 @@ authRouter.post(
     const id = crypto.randomUUID();
     const now = nowIso();
     const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
-    tx(() => {
-      run(
-        `INSERT INTO profiles (id, email, password_hash, display_name, username, bio, avatar_color, role, status, approval_status, public_profile, onboarding_completed, joined_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'member', 'active', 'pending', 0, 0, ?, ?)`,
-        id,
-        body.email.toLowerCase(),
-        hashPassword(body.password),
-        body.displayName,
-        body.username,
-        body.bio || null,
-        color,
-        now,
-        now
-      );
-      ensurePrefs(id);
-      createNotification(
-        id,
-        'security',
-        'Registration received',
-        'An administrator must approve your account before you can open the workspace.',
-        '/login',
-        { ignorePrefs: true }
-      );
-    });
+    let authUserId: string;
+    try {
+      const authUser = await createSupabaseUser(body.email, body.password, {
+        display_name: body.displayName,
+        thrive_profile_id: id,
+        role: 'member',
+      });
+      authUserId = authUser.id;
+    } catch (error) {
+      const authError = error as Error & { code?: string; status?: number };
+      if (authError.status === 422 || /already|exists/i.test(authError.message)) {
+        throw new HttpError(409, 'An account already exists for this email. Sign in instead.', 'EMAIL_EXISTS');
+      }
+      console.error('[auth] Supabase user creation failed', error);
+      throw new HttpError(503, 'Registration is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
+    try {
+      tx(() => {
+        run(
+          `INSERT INTO profiles (id, auth_user_id, email, password_hash, display_name, username, bio, avatar_color, role, status, approval_status, public_profile, onboarding_completed, joined_at, updated_at)
+           VALUES (?, ?, ?, 'supabase-auth', ?, ?, ?, ?, 'member', 'active', 'pending', 0, 0, ?, ?)`,
+          id,
+          authUserId,
+          body.email.toLowerCase(),
+          body.displayName,
+          body.username,
+          body.bio || null,
+          color,
+          now,
+          now
+        );
+        ensurePrefs(id);
+        createNotification(
+          id,
+          'security',
+          'Registration received',
+          'An administrator must approve your account before you can open the workspace.',
+          '/login',
+          { ignorePrefs: true }
+        );
+      });
+    } catch (error) {
+      try {
+        await deleteSupabaseUser(authUserId);
+      } catch {
+        // keep the original registration failure
+      }
+      throw error;
+    }
     logAudit(id, 'auth.register', 'profile', id, { email: body.email, approval: 'pending' }, ip);
     logSecurity(id, 'registration_submitted', 'Registration submitted and waiting for approval', ip);
     res.status(201).json({
@@ -191,11 +232,19 @@ authRouter.post(
     if (profile.role === 'owner') {
       throw new HttpError(409, 'The owner account cannot be deleted. Transfer ownership first.', 'OWNER_PROTECTED');
     }
-    if (!verifyPassword(body.password, profile.password_hash)) {
+    let validPassword: SupabaseAuthUser | null = null;
+    try {
+      validPassword = await verifySupabasePassword(profile.email, body.password);
+    } catch (error) {
+      console.error('[auth] password check failed', error);
+      throw new HttpError(503, 'Account verification is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
+    if (!validPassword) {
       throw new HttpError(422, 'Your password is incorrect.', 'VALIDATION_ERROR', { password: 'Password is incorrect.' });
     }
     const ip = ipOf(req);
     const now = nowIso();
+    const authUserId = profile.auth_user_id;
     tx(() => {
       // Remove personal workspace data. Financial records and proofs stay for audit and legal retention, attached to an anonymized profile.
       run('DELETE FROM habits WHERE member_id = ?', member.id);
@@ -215,16 +264,22 @@ authRouter.post(
       run('UPDATE transactions SET project_id = NULL WHERE member_id = ?', member.id);
       run('UPDATE community_events SET member_id = NULL WHERE member_id = ?', member.id);
       run(
-        `UPDATE profiles SET email = ?, username = ?, display_name = 'Deleted member', password_hash = ?, bio = NULL, avatar_color = NULL,
+        `UPDATE profiles SET email = ?, username = ?, display_name = 'Deleted member', password_hash = 'supabase-auth', auth_user_id = NULL, bio = NULL, avatar_color = NULL,
            avatar_url = NULL, cover_url = NULL, social_links = NULL, public_profile = 0, display_currency = 'INR', xp = 0,
            streak_current = 0, streak_best = 0, status = 'removed', approval_status = 'approved', onboarding_completed = 1, updated_at = ? WHERE id = ?`,
         `deleted+${member.id}@deleted.invalid`,
         `deleted_${member.id.replace(/[^a-z0-9]/gi, '').slice(0, 12).toLowerCase()}`,
-        hashPassword(token(32)),
         now,
         member.id
       );
     });
+    if (authUserId) {
+      try {
+        await deleteSupabaseUser(authUserId);
+      } catch (error) {
+        console.error('[auth] Supabase user delete failed after account anonymisation', error);
+      }
+    }
     clearSessionCookie(req, res);
     logAudit(member.id, 'account.delete', 'profile', member.id, { retained: 'transactions and proofs for financial audit; anonymized profile' }, ip);
     logSecurity(member.id, 'account_deleted', 'Member deleted their account', ip);
@@ -298,24 +353,49 @@ authRouter.post(
     const id = crypto.randomUUID();
     const now = nowIso();
     const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
-    tx(() => {
-      run(
-        `INSERT INTO profiles (id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, joined_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?)`,
-        id,
-        inv.email.toLowerCase(),
-        hashPassword(body.password),
-        body.displayName,
-        body.username,
-        body.bio || null,
-        color,
-        inv.role,
-        now,
-        now
-      );
-      ensurePrefs(id);
-      run('UPDATE invitations SET accepted_at = ? WHERE id = ?', now, inv.id);
-    });
+    let authUserId: string;
+    try {
+      const authUser = await createSupabaseUser(inv.email, body.password, {
+        display_name: body.displayName,
+        thrive_profile_id: id,
+        role: inv.role,
+      });
+      authUserId = authUser.id;
+    } catch (error) {
+      const authError = error as Error & { code?: string; status?: number };
+      if (authError.status === 422 || /already|exists/i.test(authError.message)) {
+        throw new HttpError(409, 'A member with this email already exists. Sign in instead.', 'EMAIL_EXISTS');
+      }
+      console.error('[auth] Supabase invite user creation failed', error);
+      throw new HttpError(503, 'Invitations are temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
+    try {
+      tx(() => {
+        run(
+          `INSERT INTO profiles (id, auth_user_id, email, password_hash, display_name, username, bio, avatar_color, role, status, public_profile, joined_at, updated_at)
+           VALUES (?, ?, ?, 'supabase-auth', ?, ?, ?, ?, ?, 'active', 1, ?, ?)`,
+          id,
+          authUserId,
+          inv.email.toLowerCase(),
+          body.displayName,
+          body.username,
+          body.bio || null,
+          color,
+          inv.role,
+          now,
+          now
+        );
+        ensurePrefs(id);
+        run('UPDATE invitations SET accepted_at = ? WHERE id = ?', now, inv.id);
+      });
+    } catch (error) {
+      try {
+        await deleteSupabaseUser(authUserId);
+      } catch {
+        // keep the original failure
+      }
+      throw error;
+    }
     createSession(req, res, id);
     logAudit(id, 'invitation.accept', 'invitation', inv.id, { email: inv.email, role: inv.role }, ip);
     const profile = findProfileById(id)!;
@@ -361,9 +441,18 @@ authRouter.post(
     if (!profile || profile.status !== 'active') {
       throw new HttpError(403, 'This account cannot reset a password. Contact the owner.', 'ACCOUNT_INACTIVE');
     }
+    if (!profile.auth_user_id) {
+      throw new HttpError(409, 'This account is not linked to Supabase Auth. Contact the community owner.', 'AUTH_UNLINKED');
+    }
+    try {
+      await updateSupabasePassword(profile.auth_user_id, body.password);
+    } catch (error) {
+      console.error('[auth] Supabase password reset failed', error);
+      throw new HttpError(503, 'Password reset is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
     const now = nowIso();
     tx(() => {
-      run('UPDATE profiles SET password_hash = ?, updated_at = ? WHERE id = ?', hashPassword(body.password), now, profile.id);
+      run("UPDATE profiles SET password_hash = 'supabase-auth', updated_at = ? WHERE id = ?", now, profile.id);
       run('UPDATE password_resets SET used_at = ? WHERE id = ?', now, reset.id);
       run('DELETE FROM sessions WHERE member_id = ?', profile.id);
     });
@@ -381,11 +470,27 @@ authRouter.post(
     const member = req.member!;
     const body = parseBody(changePasswordSchema, req.body ?? {});
     const profile = findProfileById(member.id)!;
-    if (!verifyPassword(body.currentPassword, profile.password_hash)) {
+    if (!profile.auth_user_id) {
+      throw new HttpError(409, 'This account is not linked to Supabase Auth. Contact the community owner.', 'AUTH_UNLINKED');
+    }
+    let validPassword: SupabaseAuthUser | null = null;
+    try {
+      validPassword = await verifySupabasePassword(profile.email, body.currentPassword);
+    } catch (error) {
+      console.error('[auth] current password check failed', error);
+      throw new HttpError(503, 'Password verification is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
+    if (!validPassword) {
       throw new HttpError(422, 'Your current password is incorrect.', 'VALIDATION_ERROR', { currentPassword: 'Current password is incorrect.' });
     }
+    try {
+      await updateSupabasePassword(profile.auth_user_id, body.newPassword);
+    } catch (error) {
+      console.error('[auth] Supabase password change failed', error);
+      throw new HttpError(503, 'Password change is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
+    }
     const now = nowIso();
-    run('UPDATE profiles SET password_hash = ?, updated_at = ? WHERE id = ?', hashPassword(body.newPassword), now, member.id);
+    run("UPDATE profiles SET password_hash = 'supabase-auth', updated_at = ? WHERE id = ?", now, member.id);
     if (req.sessionId) run('DELETE FROM sessions WHERE member_id = ? AND id <> ?', member.id, req.sessionId);
     logAudit(member.id, 'auth.password_change', 'profile', member.id, null, ipOf(req));
     logSecurity(member.id, 'password_changed', 'Password changed from account settings', ipOf(req));

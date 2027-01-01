@@ -10,6 +10,7 @@ export const SESSION_COOKIE = 'thrive_session';
 
 export interface ProfileRow {
   id: string;
+  auth_user_id: string | null;
   email: string;
   password_hash: string;
   display_name: string;

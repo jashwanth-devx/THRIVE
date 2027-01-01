@@ -27,11 +27,15 @@ const PROOFS_DIR = path.join(STORAGE_DIR, 'proofs');
 const DB_PATH = path.join(DATA_DIR, 'thrive.db');
 const APPLY = process.argv.includes('--apply');
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+// Accept the new Supabase secret key name and the legacy service-role key name.
+const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 // Dependency order: parents before children.
 const TABLES = [
   ['profiles', 'id'],
+  // Sessions are kept so existing browser logins stay valid after the switch.
+  ['sessions', 'id'],
+  ['password_resets', 'id'],
   ['invitations', 'id'],
   ['projects', 'id'],
   ['project_members', null],
@@ -62,7 +66,6 @@ const TABLES = [
   ['audit_logs', 'id'],
   ['security_events', 'id'],
 ];
-// Sessions and password reset tokens are intentionally not migrated.
 
 const db = new DatabaseSync(DB_PATH, { readOnly: true });
 const countOf = (table) => db.prepare(`SELECT COUNT(*) AS c FROM "${table}"`).get().c;
@@ -85,7 +88,7 @@ if (!APPLY) {
   process.exit(0);
 }
 if (!SUPABASE_URL || !SERVICE_KEY) {
-  console.error('\nMissing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Set them as server-side secrets and retry.');
+  console.error('\nMissing SUPABASE_URL or SUPABASE_SECRET_KEY. Set them as server-side secrets and retry.');
   process.exit(1);
 }
 if (!/^https:\/\//.test(SUPABASE_URL)) {

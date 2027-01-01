@@ -38,6 +38,28 @@ as $$
   );
 $$;
 
+-- Project helpers use security definer to avoid recursive RLS checks between
+-- projects and project_members.
+create or replace function public.is_project_member(pid text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.project_members
+    where project_id = pid and member_id = public.current_profile_id()
+  );
+$$;
+
+create or replace function public.is_project_owner(pid text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.projects
+    where id = pid and owner_id = public.current_profile_id()
+  );
+$$;
+
 -- Enable RLS on every table.
 do $$
 declare t text;
@@ -59,12 +81,14 @@ end $$;
 -- Approved members can read/update their own profile, admins can read all.
 drop policy if exists "profiles_select_own_or_admin" on public.profiles;
 create policy "profiles_select_own_or_admin" on public.profiles
-  for select to authenticated using (auth_user_id = auth.uid() or public.is_admin());
+  for select to authenticated using ((auth_user_id = auth.uid() and public.is_approved_member()) or public.is_admin());
 
+-- Column grants below stop authenticated users from updating role, status,
+-- approval_status, email, auth_user_id or password_hash on their own profile.
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
   for update to authenticated using (auth_user_id = auth.uid())
-  with check (auth_user_id = auth.uid() and role = (select role from public.profiles where auth_user_id = auth.uid()));
+  with check (auth_user_id = auth.uid());
 
 -- Admin-only configuration, invitations and logs.
 drop policy if exists "invitations_admin_all" on public.invitations;
@@ -95,13 +119,13 @@ begin
     'recurring_expenses','member_achievements','notification_preferences'
   ] loop
     execute format('drop policy if exists "%s_select_own_or_admin" on public.%I', t, t);
-    execute format('create policy "%s_select_own_or_admin" on public.%I for select to authenticated using (member_id = public.current_profile_id() or public.is_admin())', t, t);
+    execute format('create policy "%s_select_own_or_admin" on public.%I for select to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin())', t, t);
     execute format('drop policy if exists "%s_insert_own" on public.%I', t, t);
     execute format('create policy "%s_insert_own" on public.%I for insert to authenticated with check (member_id = public.current_profile_id() and public.is_approved_member())', t, t);
     execute format('drop policy if exists "%s_update_own" on public.%I', t, t);
-    execute format('create policy "%s_update_own" on public.%I for update to authenticated using (member_id = public.current_profile_id() or public.is_admin()) with check (member_id = public.current_profile_id() or public.is_admin())', t, t);
+    execute format('create policy "%s_update_own" on public.%I for update to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin()) with check ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin())', t, t);
     execute format('drop policy if exists "%s_delete_own" on public.%I', t, t);
-    execute format('create policy "%s_delete_own" on public.%I for delete to authenticated using (member_id = public.current_profile_id() or public.is_admin())', t, t);
+    execute format('create policy "%s_delete_own" on public.%I for delete to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin())', t, t);
   end loop;
 end $$;
 
@@ -112,7 +136,7 @@ create policy "transaction_proofs_select" on public.transaction_proofs
     exists (
       select 1 from public.transactions t
       where t.id = transaction_proofs.transaction_id
-        and (t.member_id = public.current_profile_id() or public.is_admin())
+        and ((t.member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin())
     )
   );
 drop policy if exists "transaction_proofs_insert" on public.transaction_proofs;
@@ -134,7 +158,7 @@ declare t text;
 begin
   foreach t in array array['disputes','correction_requests'] loop
     execute format('drop policy if exists "%s_select" on public.%I', t, t);
-    execute format('create policy "%s_select" on public.%I for select to authenticated using (member_id = public.current_profile_id() or public.is_admin())', t, t);
+    execute format('create policy "%s_select" on public.%I for select to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin())', t, t);
     execute format('drop policy if exists "%s_insert" on public.%I', t, t);
     execute format('create policy "%s_insert" on public.%I for insert to authenticated with check (member_id = public.current_profile_id() and public.is_approved_member())', t, t);
   end loop;
@@ -143,7 +167,7 @@ end $$;
 drop policy if exists "verification_reviews_select" on public.verification_reviews;
 create policy "verification_reviews_select" on public.verification_reviews
   for select to authenticated using (
-    public.is_admin() or exists (select 1 from public.transactions t where t.id = transaction_id and t.member_id = public.current_profile_id())
+    public.is_admin() or (public.is_approved_member() and exists (select 1 from public.transactions t where t.id = transaction_id and t.member_id = public.current_profile_id()))
   );
 drop policy if exists "verification_reviews_admin_write" on public.verification_reviews;
 create policy "verification_reviews_admin_write" on public.verification_reviews
@@ -152,7 +176,7 @@ create policy "verification_reviews_admin_write" on public.verification_reviews
 drop policy if exists "verification_flags_select" on public.verification_flags;
 create policy "verification_flags_select" on public.verification_flags
   for select to authenticated using (
-    public.is_admin() or exists (select 1 from public.transactions t where t.id = transaction_id and t.member_id = public.current_profile_id())
+    public.is_admin() or (public.is_approved_member() and exists (select 1 from public.transactions t where t.id = transaction_id and t.member_id = public.current_profile_id()))
   );
 drop policy if exists "verification_flags_admin_write" on public.verification_flags;
 create policy "verification_flags_admin_write" on public.verification_flags
@@ -161,29 +185,29 @@ create policy "verification_flags_admin_write" on public.verification_flags
 -- Projects: public projects are readable by approved members; owners/admins manage them.
 drop policy if exists "projects_select" on public.projects;
 create policy "projects_select" on public.projects
-  for select to authenticated using (public.is_approved_member() and (is_public = 1 or owner_id = public.current_profile_id() or public.is_admin() or owner_id in (select member_id from public.project_members where project_id = projects.id and member_id = public.current_profile_id())));
+  for select to authenticated using (public.is_approved_member() and (is_public = 1 or owner_id = public.current_profile_id() or public.is_admin() or public.is_project_member(id)));
 drop policy if exists "projects_write" on public.projects;
 create policy "projects_write" on public.projects
   for all to authenticated using (owner_id = public.current_profile_id() or public.is_admin()) with check (owner_id = public.current_profile_id() or public.is_admin());
 
 drop policy if exists "project_members_select" on public.project_members;
 create policy "project_members_select" on public.project_members
-  for select to authenticated using (public.is_approved_member() and (member_id = public.current_profile_id() or public.is_admin() or exists (select 1 from public.projects p where p.id = project_id and p.owner_id = public.current_profile_id())));
+  for select to authenticated using (public.is_approved_member() and (member_id = public.current_profile_id() or public.is_admin() or public.is_project_owner(project_id)));
 drop policy if exists "project_members_admin_write" on public.project_members;
 create policy "project_members_admin_write" on public.project_members
-  for all to authenticated using (public.is_admin() or exists (select 1 from public.projects p where p.id = project_id and p.owner_id = public.current_profile_id())) with check (public.is_admin() or exists (select 1 from public.projects p where p.id = project_id and p.owner_id = public.current_profile_id()));
+  for all to authenticated using (public.is_admin() or public.is_project_owner(project_id)) with check (public.is_admin() or public.is_project_owner(project_id));
 
 -- Notifications are private to the member; admins can create them through the server.
 drop policy if exists "notifications_select_own" on public.notifications;
 create policy "notifications_select_own" on public.notifications
-  for select to authenticated using (member_id = public.current_profile_id() or public.is_admin());
+  for select to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin());
 drop policy if exists "notifications_update_own" on public.notifications;
 create policy "notifications_update_own" on public.notifications
-  for update to authenticated using (member_id = public.current_profile_id() or public.is_admin())
-  with check (member_id = public.current_profile_id() or public.is_admin());
+  for update to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin())
+  with check ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin());
 drop policy if exists "notifications_delete_own" on public.notifications;
 create policy "notifications_delete_own" on public.notifications
-  for delete to authenticated using (member_id = public.current_profile_id() or public.is_admin());
+  for delete to authenticated using ((member_id = public.current_profile_id() and public.is_approved_member()) or public.is_admin());
 
 -- Leaderboards: members can read snapshots/periods; only admins can write.
 drop policy if exists "leaderboard_periods_read" on public.leaderboard_periods;
@@ -235,6 +259,23 @@ create policy "community_likes_insert" on public.community_likes
 drop policy if exists "community_likes_delete" on public.community_likes;
 create policy "community_likes_delete" on public.community_likes
   for delete to authenticated using (member_id = public.current_profile_id() or public.is_admin());
+
+-- ---------------------------------------------------------------------------
+-- Table privileges. RLS still decides which rows are visible. Anonymous users
+-- get no table access; they can only read the safe public views below.
+-- ---------------------------------------------------------------------------
+revoke all on all tables in schema public from anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+-- Profiles never expose the password hash or auth mapping to browser clients,
+-- and members may only update safe personal fields on their own row.
+revoke all on table public.profiles from authenticated;
+grant select (id, email, display_name, username, bio, avatar_color, avatar_url, cover_url, social_links,
+  role, status, approval_status, onboarding_completed, theme, display_currency, timezone, public_profile,
+  xp, streak_current, streak_best, last_activity_date, joined_at, updated_at)
+  on public.profiles to authenticated;
+grant update (display_name, username, bio, avatar_color, avatar_url, cover_url, social_links, theme,
+  display_currency, timezone, public_profile, onboarding_completed, updated_at)
+  on public.profiles to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Safe public views: only intentionally public fields for public pages.

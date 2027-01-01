@@ -154,8 +154,13 @@ if (fs.existsSync(indexFile)) {
 app.use(errorHandler);
 
 async function start() {
+  console.log('[thrive] starting server');
   await seedDatabase();
-  finalizeDuePeriods();
+  console.log('[thrive] database ready');
+  // Test suites can skip the startup archive sweep because their demo seed spans
+  // many weeks and each remote finalization is slow; normal servers keep it on.
+  if (process.env.SKIP_STARTUP_FINALIZE !== 'true') finalizeDuePeriods();
+  console.log('[thrive] leaderboard periods checked');
   // Finalize ended competition periods even when nobody opens the leaderboard.
   const timer = setInterval(() => {
     try {

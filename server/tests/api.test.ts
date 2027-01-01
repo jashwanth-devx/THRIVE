@@ -1,9 +1,10 @@
 /**
  * End-to-end API integration tests for THRIVE.
  *
- * Starts its own production server on a random local port against a temporary
- * SQLite database and temporary private storage. The development database in
- * ./data is never touched.
+ * Starts its own production server on a random local port against an isolated
+ * temporary schema in the Supabase project and a temporary private Storage
+ * bucket. Test auth users use +run-id email addresses and are deleted afterwards.
+ * The real public schema and proofs bucket are never modified by these tests.
  *
  * Run with: npm run test:api
  */
@@ -12,8 +13,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT = 3100 + Math.floor(Math.random() * 500);
@@ -22,9 +24,102 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'thrive-api-test-'));
 const DATA_DIR = path.join(TMP, 'data');
 const STORAGE_DIR = path.join(TMP, 'storage');
 
-const OWNER = { email: 'owner@thrive.local', password: 'ThriveOwner#2026' };
-const RIYA = { email: 'riya@thrive.local', password: 'ThriveMember#2026' };
-const KABIR = { email: 'kabir@thrive.local', password: 'ThriveMember#2026' };
+const RUN_ID = crypto.randomBytes(4).toString('hex');
+const SCHEMA = `thrive_test_${RUN_ID}`;
+const BUCKET = `proofs_test_${RUN_ID}`;
+const MAIL = (local: string) => `${local}+${RUN_ID}@thrive.local`;
+const OWNER = { email: MAIL('owner'), password: 'ThriveOwner#2026' };
+const RIYA = { email: MAIL('riya'), password: 'ThriveMember#2026' };
+const KABIR = { email: MAIL('kabir'), password: 'ThriveMember#2026' };
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_DB_URL = process.env.SUPABASE_DB_URL || '';
+if (!SUPABASE_URL || !SUPABASE_SECRET || !SUPABASE_DB_URL) {
+  throw new Error('API tests need SUPABASE_URL, SUPABASE_SECRET_KEY and SUPABASE_DB_URL in the environment.');
+}
+const adminHeaders = {
+  apikey: SUPABASE_SECRET,
+  Authorization: `Bearer ${SUPABASE_SECRET}`,
+  'Content-Type': 'application/json',
+};
+let sqlClient: pg.Client | null = null;
+
+function sslFor(url: string) {
+  try {
+    const host = new URL(url).hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return undefined;
+  } catch {
+    // use ssl
+  }
+  return { rejectUnauthorized: false };
+}
+
+async function setupTestResources(): Promise<void> {
+  sqlClient = new pg.Client({ connectionString: SUPABASE_DB_URL, ssl: sslFor(SUPABASE_DB_URL) });
+  await sqlClient.connect();
+  await sqlClient.query(`create schema if not exists "${SCHEMA}"`);
+  let schemaSql = fs.readFileSync(path.join(ROOT, 'supabase', 'migrations', '202612300001_initial_schema.sql'), 'utf8');
+  schemaSql = schemaSql.replace(/create extension if not exists pgcrypto;/gi, '');
+  schemaSql = schemaSql.replace(/auth_user_id uuid unique references auth\.users\(id\) on delete set null,/g, 'auth_user_id uuid unique,');
+  schemaSql = schemaSql.replaceAll('public.', `"${SCHEMA}".`);
+  await sqlClient.query(schemaSql);
+  const bucket = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
+    method: 'POST',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      id: BUCKET,
+      name: BUCKET,
+      public: false,
+      file_size_limit: 8388608,
+      allowed_mime_types: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'],
+    }),
+  });
+  if (!bucket.ok && bucket.status !== 409) {
+    throw new Error(`Could not create test bucket: ${bucket.status} ${(await bucket.text()).slice(0, 200)}`);
+  }
+}
+
+async function cleanupTestResources(): Promise<void> {
+  // Delete test auth users by their unique +run-id email marker.
+  try {
+    for (let page = 1; page <= 20; page += 1) {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=${page}&per_page=200`, { headers: adminHeaders });
+      if (!res.ok) break;
+      const data = (await res.json()) as { users?: { id: string; email?: string }[] };
+      const batch = data.users || [];
+      for (const user of batch) {
+        if (String(user.email || '').includes(`+${RUN_ID}@thrive.local`)) {
+          await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${user.id}`, { method: 'DELETE', headers: adminHeaders }).catch(() => {});
+        }
+      }
+      if (batch.length < 200) break;
+    }
+  } catch {
+    // best effort
+  }
+  try {
+    const cleanup = new pg.Client({ connectionString: SUPABASE_DB_URL, ssl: sslFor(SUPABASE_DB_URL) });
+    await cleanup.connect();
+    try {
+      await cleanup.query(`drop schema if exists "${SCHEMA}" cascade`);
+      const objects = await cleanup.query('select name from storage.objects where bucket_id = $1', [BUCKET]);
+      const names = objects.rows.map((r) => r.name as string);
+      if (names.length > 0) {
+        await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}`, {
+          method: 'DELETE',
+          headers: adminHeaders,
+          body: JSON.stringify({ prefixes: names }),
+        }).catch(() => {});
+      }
+    } finally {
+      await cleanup.end().catch(() => {});
+    }
+    await fetch(`${SUPABASE_URL}/storage/v1/bucket/${BUCKET}`, { method: 'DELETE', headers: adminHeaders }).catch(() => {});
+  } catch (error) {
+    console.error('Test resource cleanup warning:', error);
+  }
+}
 
 // A real 1x1 PNG. The duplicate test reuses the exact same bytes; other tests
 // append a unique marker so their file hashes differ.
@@ -167,7 +262,7 @@ async function test(name: string, fn: () => Promise<void>) {
 }
 
 async function waitForServer(): Promise<void> {
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + 600_000;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(`${BASE}/api/health`);
@@ -182,7 +277,8 @@ async function waitForServer(): Promise<void> {
 }
 
 async function main() {
-  console.log(`THRIVE API tests — isolated workspace at ${TMP}`);
+  console.log(`THRIVE API tests — isolated Supabase schema ${SCHEMA} and bucket ${BUCKET}`);
+  await setupTestResources();
   server = spawn(path.join(ROOT, 'node_modules', '.bin', 'tsx'), ['server/index.ts'], {
     cwd: ROOT,
     env: {
@@ -192,8 +288,16 @@ async function main() {
       APP_URL: BASE,
       DATA_DIR,
       STORAGE_DIR,
+      DB_SCHEMA: SCHEMA,
+      PROOF_BUCKET: BUCKET,
+      OWNER_EMAIL: OWNER.email,
+      MEMBER_EMAIL: RIYA.email,
+      DEMO_MEMBER_EMAIL: KABIR.email,
+      DEMO_MEMBER_PASSWORD: KABIR.password,
       OCR_ENABLED: 'false',
       SEED_DEMO_DATA: 'true',
+      SEED_SKIP_PREV_MONTH: 'true',
+      SKIP_STARTUP_FINALIZE: 'true',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -286,7 +390,7 @@ async function main() {
   // -------------------------------------------------------------------------
   let newMemberClient: ApiClient | null = null;
   await test('Invitation can be created, inspected, accepted once, and reused acceptance fails', async () => {
-    const created = await owner.post('/api/admin/invitations', { email: 'newmember@thrive.local', role: 'member', expiresInDays: 7 });
+    const created = await owner.post('/api/admin/invitations', { email: MAIL('newmember'), role: 'member', expiresInDays: 7 });
     assert.equal(created.status, 201);
     assert.equal(created.data.delivery, 'manual');
     const token = String(created.data.inviteUrl).split('/invite/')[1];
@@ -306,7 +410,7 @@ async function main() {
       bio: 'Joined through an integration test invitation.',
     });
     assert.equal(accepted.status, 201);
-    assert.equal(accepted.data.user.email, 'newmember@thrive.local');
+    assert.equal(accepted.data.user.email, MAIL('newmember'));
     assert.equal(accepted.data.user.role, 'member');
     const me = await newMemberClient.get('/api/auth/me');
     assert.equal(me.status, 200);
@@ -323,12 +427,10 @@ async function main() {
   });
 
   await test('Expired invitation cannot be accepted', async () => {
-    const created = await owner.post('/api/admin/invitations', { email: 'expired@thrive.local', role: 'member', expiresInDays: 1 });
+    const created = await owner.post('/api/admin/invitations', { email: MAIL('expired'), role: 'member', expiresInDays: 1 });
     assert.equal(created.status, 201);
     const token = String(created.data.inviteUrl).split('/invite/')[1];
-    const db = new DatabaseSync(path.join(DATA_DIR, 'thrive.db'));
-    db.prepare('UPDATE invitations SET expires_at = ? WHERE id = ?').run(new Date(Date.now() - 60_000).toISOString(), created.data.invitation.id);
-    db.close();
+    await sqlClient!.query(`UPDATE "${SCHEMA}".invitations SET expires_at = $1 WHERE id = $2`, [new Date(Date.now() - 60_000).toISOString(), created.data.invitation.id]);
     const info = await anon.get(`/api/auth/invite/${token}`);
     assert.equal(info.status, 200);
     assert.equal(info.data.valid, false);
@@ -343,7 +445,7 @@ async function main() {
   });
 
   await test('Revoked invitation stops working', async () => {
-    const created = await owner.post('/api/admin/invitations', { email: 'revoked@thrive.local', role: 'member', expiresInDays: 7 });
+    const created = await owner.post('/api/admin/invitations', { email: MAIL('revoked'), role: 'member', expiresInDays: 7 });
     assert.equal(created.status, 201);
     const token = String(created.data.inviteUrl).split('/invite/')[1];
     const revoked = await owner.delete(`/api/admin/invitations/${created.data.invitation.id}`);
@@ -735,7 +837,7 @@ async function main() {
     const anon = new ApiClient();
     const reg = await anon.post('/api/auth/register', {
       displayName: 'New Founder',
-      email: 'new.founder@thrive.local',
+      email: MAIL('new.founder'),
       username: 'newfounder',
       password: 'NewFounderPass#2026',
       bio: 'Building a studio.',
@@ -744,44 +846,44 @@ async function main() {
     assert.equal(reg.data.pending, true);
     const dup = await anon.post('/api/auth/register', {
       displayName: 'New Founder',
-      email: 'new.founder@thrive.local',
+      email: MAIL('new.founder'),
       username: 'otherfounder',
       password: 'NewFounderPass#2026',
     });
     assert.equal(dup.status, 409);
 
     const pendingClient = new ApiClient();
-    const blockedLogin = await pendingClient.login('new.founder@thrive.local', 'NewFounderPass#2026');
+    const blockedLogin = await pendingClient.login(MAIL('new.founder'), 'NewFounderPass#2026');
     assert.equal(blockedLogin.status, 403);
     const meBlocked = await pendingClient.get('/api/auth/me');
     assert.notEqual(meBlocked.status, 200);
 
     const list = await owner.get('/api/admin/registrations');
     assert.equal(list.status, 200);
-    const pending = (list.data.registrations as Json[]).find((r) => r.email === 'new.founder@thrive.local');
+    const pending = (list.data.registrations as Json[]).find((r) => r.email === MAIL('new.founder'));
     assert.ok(pending, 'pending registration should be listed');
     const memberListBlocked = await kabir.get('/api/admin/registrations');
     assert.equal(memberListBlocked.status, 403);
 
     const rejectedCandidate = await anon.post('/api/auth/register', {
       displayName: 'Rejected Applicant',
-      email: 'rejected.applicant@thrive.local',
+      email: MAIL('rejected.applicant'),
       username: 'rejectedapplicant',
       password: 'RejectedPass#2026',
     });
     assert.equal(rejectedCandidate.status, 201);
     const list2 = await owner.get('/api/admin/registrations');
-    const rejected = (list2.data.registrations as Json[]).find((r) => r.email === 'rejected.applicant@thrive.local');
+    const rejected = (list2.data.registrations as Json[]).find((r) => r.email === MAIL('rejected.applicant'));
     assert.ok(rejected);
     const rejectRes = await owner.post(`/api/admin/members/${rejected.id}/approval`, { decision: 'reject' });
     assert.equal(rejectRes.status, 200, JSON.stringify(rejectRes.data));
-    const rejectedLogin = await new ApiClient().login('rejected.applicant@thrive.local', 'RejectedPass#2026');
+    const rejectedLogin = await new ApiClient().login(MAIL('rejected.applicant'), 'RejectedPass#2026');
     assert.equal(rejectedLogin.status, 403);
 
     const approveRes = await owner.post(`/api/admin/members/${pending.id}/approval`, { decision: 'approve' });
     assert.equal(approveRes.status, 200, JSON.stringify(approveRes.data));
     const approvedClient = new ApiClient();
-    const login = await approvedClient.login('new.founder@thrive.local', 'NewFounderPass#2026');
+    const login = await approvedClient.login(MAIL('new.founder'), 'NewFounderPass#2026');
     assert.equal(login.status, 200);
     assert.equal(login.data.user.approvalStatus, 'approved');
     assert.equal(login.data.user.onboardingCompleted, false);
@@ -1022,7 +1124,7 @@ async function main() {
     assert.equal(deleted.status, 200, JSON.stringify(deleted.data));
     const oldSession = await client.get('/api/auth/me');
     assert.equal(oldSession.status, 401);
-    const relogin = await new ApiClient().login('new.founder@thrive.local', 'NewFounderPass#2026');
+    const relogin = await new ApiClient().login(MAIL('new.founder'), 'NewFounderPass#2026');
     assert.notEqual(relogin.status, 200);
     const audit = await owner.get('/api/admin/audit?limit=100');
     assert.ok((audit.data.logs as Json[]).some((l) => l.action === 'account.delete'));
@@ -1034,7 +1136,7 @@ async function main() {
     assert.equal(disabled.status, 200);
     const blockedRegister = await new ApiClient().post('/api/auth/register', {
       displayName: 'Too Late',
-      email: 'too.late@thrive.local',
+      email: MAIL('too.late'),
       username: 'toolate',
       password: 'TooLatePass#2026',
     });
@@ -1066,6 +1168,13 @@ try {
     await sleep(400);
     if (child.exitCode === null) child.kill('SIGKILL');
   }
+  try {
+    const openClient = sqlClient as pg.Client | null;
+    if (openClient) await openClient.end();
+  } catch {
+    // best-effort cleanup
+  }
+  await cleanupTestResources();
   try {
     fs.rmSync(TMP, { recursive: true, force: true });
   } catch {
