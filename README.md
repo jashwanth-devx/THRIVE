@@ -1,6 +1,6 @@
 # THRIVE
 
-An open-access personal workspace for habits, money, focus, journaling, goals, wellness, reading and music. Visitors can explore every section. Personal writes require a Supabase-backed session.
+An open-access personal workspace for habits, money, focus, journaling, goals, wellness, reading habits and optional ambient sound. Visitors can explore every section. Personal writes require a Supabase-backed session.
 
 ## Run locally
 
@@ -10,7 +10,7 @@ Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `SUPAB
 
 Enable the desired Supabase Auth providers and allow the exact application callback URL ending in `/api/auth/google/callback` for Google OAuth. Configure the Supabase site URL and email redirect allowlist for `/app/today` as appropriate. Google must also be configured in Supabase and Google Cloud. Email confirmation depends on the project's Auth settings.
 
-Spotify embeds and external playlist links work independently of account linking. For account playback controls, set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `SPOTIFY_TOKEN_KEY` on the server. Generate a stable 32-byte base64 key with `openssl rand -base64 32`. Register `APP_URL/api/spotify/callback` with Spotify. Playback requires a supported account and active device.
+THRIVE includes an optional, locally synthesized ambient soundscape. Sound is off by default and needs a browser interaction when autoplay is blocked.
 
 ## Verification
 
@@ -22,7 +22,7 @@ Spotify embeds and external playlist links work independently of account linking
 
 ## Database safety
 
-The four THRIVE migrations listed in [the report](THRIVE_REPORT.md) were applied to the existing connected project. The older baseline SQL files predate its migration ledger. Do not blindly replay those baseline files or run a reset against the existing project. Preserve historical records and review migration history before future changes.
+The earlier THRIVE migrations listed in [the report](THRIVE_REPORT.md) were applied to the existing connected project. The older baseline SQL files predate its migration ledger. Do not blindly replay those baseline files or run a reset against the existing project. Preserve historical records and review migration history before future changes.
 
 ## Financial records
 

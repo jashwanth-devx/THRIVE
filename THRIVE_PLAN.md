@@ -10,7 +10,7 @@ Expose read-only navigation and empty states. Keep personal writes behind the ex
 Extend habits with measurements and schedules. Add private journal, focus, goals, savings, money, preferences, calendar, analytics and records. Derive statistics from saved records. Keep legacy finance and project data intact.
 
 ## 4. Music and experience
-Provide official Spotify embeds and optional OAuth playback when credentials and Spotify permissions are available. Build on the existing monochrome glass components. Add responsive navigation and an installable shell.
+Provide optional locally synthesized ambient sound. Build on the existing monochrome glass components. Add responsive navigation and an installable shell.
 
 ## 5. Verification
 Run type checks, unit tests and production build. Exercise authenticated and cross-user database tests on an isolated environment before applying migrations. Verify OAuth with configured providers and test responsive layouts. No public deployment or merge.

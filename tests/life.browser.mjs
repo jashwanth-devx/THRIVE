@@ -9,7 +9,8 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let signed=false,created=false;
   const today=new Date().toISOString().slice(0,10);
-  const data={today,habits:[],measurements:[],journal:[],focus:[],goals:[],money:[],savings:[],savingsEvents:[],budgets:[],legacyMoney:[],preferences:null};
+  const data={today,habits:[],measurements:[],journal:[],focus:[],goals:[],money:[],savings:[],savingsEvents:[],budgets:[],legacyMoney:[],preferences:null,
+    profileDetails:{onboarding_complete:true,details:{}},badges:[],restores:[],annualGoals:[],meals:[]};
   const user={id:'test',displayName:'Test Person',role:'member',status:'active'};
   await page.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname;
@@ -17,6 +18,16 @@ try{
     if(path==='/api/auth/me')return reply(signed?200:401,signed?{user}:{error:'Sign in'});
     if(path==='/api/auth/login'){signed=true;return reply(200,{user});}
     if(path==='/api/life/snapshot')return reply(200,data);
+    if(path==='/api/life/profile-details'&&req.method()==='PUT'){
+      const b=req.postDataJSON();data.profileDetails={...data.profileDetails,details:{...data.profileDetails?.details,...b.details},
+        onboarding_complete:b.onboardingComplete??data.profileDetails?.onboarding_complete};return reply(200,{ok:true});
+    }
+    if(path==='/api/life/habits/water-1/log'&&req.method()==='POST'){
+      const b=req.postDataJSON(),h=data.habits.find(x=>x.id==='water-1');
+      h.amounts[b.day]=(h.amounts[b.day]||0)+b.amount;
+      data.measurements.push({id:'water-log',habit_id:h.id,day:b.day,amount:b.amount});return reply(201,{ok:true});
+    }
+    if(path==='/api/life/focus-session/start')return reply(201,{id:'focus-test'});
     if(path==='/api/life/habits'&&req.method()==='POST'){
       created=true;const b=req.postDataJSON();
       data.habits.push({id:'habit-1',name:b.name,kind:b.kind,category:b.category,measurement_unit:b.unit,target_amount:b.target,target_period:b.period,schedule_days:b.days,start_date:b.start,amounts:{},streak:{current:0}});
@@ -34,7 +45,7 @@ try{
   await page.getByRole('heading',{name:/Good (morning|afternoon|evening|night)/}).waitFor();
   await page.screenshot({path:'/tmp/thrive-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Add a habit'}).click();
-  await page.getByLabel('Habit name').fill('Read daily');
+  await page.getByLabel('What habit do you want to build?').fill('Read daily');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.getByRole('heading',{name:'Your private workspace'}).waitFor();
   await page.getByLabel('Email').fill('test@example.test');
@@ -52,15 +63,32 @@ try{
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.getByText('Food',{exact:true}).first().waitFor();
   assert.equal(data.money.length,1);
+  data.habits.push({id:'water-1',name:'Water',kind:'water',measurement_unit:'ml',target_amount:2000,target_period:'daily',
+    schedule_days:[0,1,2,3,4,5,6],start_date:today,amounts:{}});
+  await page.reload();
+  await page.getByRole('link',{name:'Water',exact:true}).click();
+  await page.getByRole('button',{name:'+ 250 ml'}).click();
+  await page.getByText('250 ml today').waitFor();
+  await page.getByRole('link',{name:'Today',exact:true}).click();
+  await page.getByRole('img',{name:'0 percent habit completion, flower bloom'}).waitFor();
+  await page.getByRole('img',{name:'0 percent habit completion, flower bloom'}).screenshot({path:'/tmp/thrive-bloom-closed.png'});
+  for(const h of data.habits)h.amounts[today]=h.target_amount;
+  await page.reload();
+  await page.getByRole('img',{name:'100 percent habit completion, flower bloom'}).waitFor();
+  await page.getByRole('img',{name:'100 percent habit completion, flower bloom'}).screenshot({path:'/tmp/thrive-bloom-open.png'});
   await page.getByRole('link',{name:'Journal',exact:true}).click();
-  await page.getByRole('button',{name:'Write entry'}).click();
-  await page.getByLabel('Daily reflection').fill('A private reflection');
-  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByLabel(/Reflection Optional/).fill('A private reflection');
+  await page.getByRole('button',{name:'Save entry',exact:true}).click();
   await page.getByText('A private reflection').waitFor();
-  for(const [path,title] of [['week','Week'],['goals','Goals'],['body','Body'],['reading','Reading'],['calendar','Calendar'],['analytics','Analytics'],['achievements','Achievements'],['leaderboard','Leaderboard'],['music','Music'],['settings','Settings']]){
+  for(const [path,title] of [['week','Week'],['goals','Goals'],['body','Body'],['water','Water'],['profile','Profile'],['calendar','Calendar'],['analytics','Analytics'],['achievements','Achievements'],['leaderboard','Leaderboard'],['settings','Settings']]){
     await page.goto('http://127.0.0.1:5188/app/'+path);
     await page.getByRole('heading',{name:title,exact:true,level:1}).waitFor();
   }
+  await page.goto('http://127.0.0.1:5188/app/reading');
+  await page.waitForURL('**/app/habits?kind=reading');
+  await page.goto('http://127.0.0.1:5188/app/music');
+  await page.waitForURL('**/app/today');
+  await page.goto('http://127.0.0.1:5188/app/settings');
   await page.getByRole('button',{name:'Encrypted backup'}).click();
   await page.getByLabel('Password',{exact:true}).fill('a long test password');
   await page.getByLabel('Confirm password').fill('a long test password');
@@ -83,6 +111,13 @@ try{
   await page.getByRole('button',{name:'Pause',exact:true}).waitFor();
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Reset',exact:true}).click();
+  data.profileDetails={onboarding_complete:false,details:{}};
+  await page.reload();
+  await page.getByRole('heading',{name:'Welcome to THRIVE'}).waitFor();
+  await page.getByRole('button',{name:'Save and continue'}).click();
+  await page.getByRole('button',{name:'Save and continue'}).click();
+  await page.getByRole('button',{name:'Finish setup'}).click();
+  await page.getByRole('heading',{name:'Welcome to THRIVE'}).waitFor({state:'hidden'});
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Toggle navigation'}).click();
   await page.getByRole('link',{name:'Focus',exact:true}).click();

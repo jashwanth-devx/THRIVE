@@ -19,13 +19,13 @@ The free instance can spin down when idle and has shared usage limits. Render ad
 
 Use the feature branch `freebuff/c4ffc8c3ce253fe46d84e980` once the reviewed commit has been pushed to GitHub. Import the Blueprint or create a free Node web service with the build and start commands in `render.yaml`. Do not select a paid instance. Render sets `RENDER_EXTERNAL_URL`; THRIVE uses it as the default public origin. Set `APP_URL` to the exact HTTPS custom origin when connecting a domain.
 
-Required server-only environment variables are `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `SUPABASE_DB_URL`. Optional settings include `SUPABASE_DB_CA` for a trusted custom CA and `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_TOKEN_KEY` for Spotify. Keep the encryption key stable and secret. The Blueprint disables development seeding. Cookies are secure on HTTPS and writes require the configured origin. No cross-origin API access is needed.
+Required server-only environment variables are `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `SUPABASE_DB_URL`. Optional settings include `SUPABASE_DB_CA` for a trusted custom CA. The Blueprint disables development seeding. Cookies are secure on HTTPS and writes require the configured origin. No cross-origin API access is needed.
 
 ## Authentication
 
 The live Supabase Auth settings currently enable email signup with confirmation, disable anonymous sign-in, and have Google sign-in disabled. Google requires its OAuth client configuration before it can be tested.
 
-Set the Supabase Auth Site URL to the canonical HTTPS origin. Add the exact `/app/today` email redirect and the Google callback path with its state query allowance, `/api/auth/google/callback**`, to the redirect allowlist. In Google Cloud, register the Supabase project's `/auth/v1/callback` URL for the Google OAuth client. Register the canonical `/api/spotify/callback` URL with Spotify if account linking is enabled. Do not enable a provider without its credentials.
+Set the Supabase Auth Site URL to the canonical HTTPS origin. Add the exact `/app/today` email redirect and the Google callback path with its state query allowance, `/api/auth/google/callback**`, to the redirect allowlist. In Google Cloud, register the Supabase project's `/auth/v1/callback` URL for the Google OAuth client. Do not enable a provider without its credentials.
 
 [Supabase redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls) · [Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
 
@@ -41,6 +41,6 @@ If you already own a domain, add it under the Render service's Custom Domains se
 
 ## Verification after launch
 
-Open the actual HTTPS URL, check `/api/health`, browse without login, and verify a private save with a production test account. Test cross-account isolation, email and Google sign-in, Spotify if configured, and desktop/mobile layouts. Review Render logs and Supabase security advisors. Never use real private records in test output.
+Open the actual HTTPS URL, check `/api/health`, browse without login, and verify a private save with a production test account. Test cross-account isolation, email and Google sign-in, and desktop/mobile layouts. Review Render logs and Supabase security advisors. Never use real private records in test output.
 
 The live Supabase review confirmed RLS and no anonymous SELECT on the sampled financial, journal and habit tables. The security advisor also reported leaked-password protection disabled and three authenticated-executable security-definer helpers used for ownership checks. Review the password protection setting and plan availability before launch. No database records or policies were changed during this review.

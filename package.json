@@ -14,7 +14,7 @@
     "test:api": "npm run test:calculations && npm run test:life",
     "test:life": "node --test tests/life.integration.mjs",
     "test:browser": "node tests/life.browser.mjs",
-    "test:calculations": "node --import tsx --test tests/life.calculations.ts"
+    "test:calculations": "node --import tsx --test tests/*.calculations.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

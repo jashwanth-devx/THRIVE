@@ -223,4 +223,8 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
   assert.equal((await db.query('select count(*)::int n from habit_measurements where client_request_id=$1',[requestId])).rows[0].n,1);
   const current=await req('/api/life/rank?period=all','GET',undefined,A);
   assert.equal(current.data.rank.xp,30); // habit 10, routine 10, focus 5, journal 5; archived money earns nothing
+  const waterLog=(await db.query('select id from habit_measurements where client_request_id=$1',[requestId])).rows[0];
+  assert.equal((await req('/api/life/measurements/'+waterLog.id,'DELETE',undefined,B)).status,404);
+  assert.equal((await req('/api/life/measurements/'+waterLog.id,'DELETE',undefined,A)).status,200);
+  assert.equal((await req('/api/life/snapshot','GET',undefined,A)).data.habits[0].amounts[day],2000);
 });
