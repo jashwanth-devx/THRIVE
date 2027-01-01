@@ -8,6 +8,7 @@
  */
 import { parentPort, workerData } from 'node:worker_threads';
 import pg from 'pg';
+import { readFileSync } from 'node:fs';
 
 const { connectionString, schema, sharedBuffer } = workerData;
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
@@ -34,7 +35,12 @@ function sslConfig() {
   } catch {
     // fall through to ssl
   }
-  return { rejectUnauthorized: true, ...(process.env.SUPABASE_DB_CA ? { ca: process.env.SUPABASE_DB_CA } : {}) };
+const ca = process.env.SUPABASE_DB_CA ||
+  (process.env.NODE_ENV === 'production'
+    ? readFileSync('/etc/secrets/supabase-ca.crt', 'utf8')
+    : undefined);
+
+return { rejectUnauthorized: true, ...(ca ? { ca } : {}) };
 }
 
 function secureConnectionString() {
