@@ -136,11 +136,6 @@ function PasswordField({
 // Login
 // ---------------------------------------------------------------------------
 
-const DEMO_ACCOUNTS = [
-  { label: 'Owner', name: 'Aarav Mehta', email: 'owner@thrive.local', password: 'ThriveOwner#2026', tone: 'purple' as const },
-  { label: 'Admin', name: 'Riya Kapoor', email: 'riya@thrive.local', password: 'ThriveMember#2026', tone: 'green' as const },
-];
-
 export function LoginPage() {
   const { user, login, loading: authLoading } = useAuth();
   const toast = useToast();
@@ -218,32 +213,6 @@ export function LoginPage() {
           </Button>
         </form>
       </Card>
-
-      <div className="mt-5 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--card)]/40 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">Development demo accounts</p>
-          <Badge tone="amber">Demo</Badge>
-        </div>
-        <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--text-2)]">Seeded for local testing. Data is sample data, not real money.</p>
-        <div className="mt-3 space-y-2">
-          {DEMO_ACCOUNTS.map((account) => (
-            <div key={account.email} className="flex flex-wrap items-center justify-between gap-2 rounded-full border border-[var(--border)] bg-[var(--card-2)]/45 px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-[12px] font-semibold text-[var(--text)]">{account.name} <Badge tone={account.tone} className="!py-0 !text-[9.5px]">{account.label}</Badge></p>
-                <p className="mono mt-0.5 truncate text-[10.5px] text-[var(--muted)]">{account.email} · {account.password}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => { setEmail(account.email); setPassword(account.password); setError(null); setErrors({}); toast.info('Demo details filled', 'Select Sign in to continue.'); }}
-                className="shrink-0 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text)] transition hover:border-[var(--purple)] hover:text-[var(--violet)]"
-              >
-                Fill {account.label.toLowerCase()}
-              </button>
-            </div>
-          ))}
-        </div>
-        <p className="mt-2.5 text-[10.5px] leading-relaxed text-[var(--muted)]">Change these accounts with OWNER_EMAIL, OWNER_PASSWORD, MEMBER_EMAIL and MEMBER_PASSWORD before using real data.</p>
-      </div>
 
       <p className="mt-5 text-center text-[12px] text-[var(--muted)]">
         New here? <Link to="/register" className="font-medium text-[var(--violet)] hover:underline">Create an account</Link>. An administrator must approve it before you can enter the workspace. You can also join with an invitation link.

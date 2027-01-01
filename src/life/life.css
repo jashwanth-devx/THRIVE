@@ -1,0 +1,59 @@
+.life-app{min-height:100vh;background:#000;color:#f5f5f5}
+.life-sidebar{position:fixed;z-index:20;top:18px;bottom:18px;left:18px;width:226px;overflow-y:auto;border:1px solid #303034;border-radius:30px;background:rgba(19,19,21,.83);backdrop-filter:blur(26px) saturate(110%);box-shadow:inset 0 1px 0 #ffffff16,0 18px 65px #000a;padding:20px 13px;display:flex;flex-direction:column;scrollbar-width:thin}
+.life-brand{padding:3px 8px 22px}.life-nav-label,.life-eyebrow{text-transform:uppercase;letter-spacing:.19em;font-size:10px;font-weight:650;color:#a1a1aa}
+.life-nav-label{padding:0 12px;margin:13px 0 8px;font-size:9px}.life-sidebar nav{display:grid;gap:2px}
+.life-nav-item{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px;min-height:38px;border-radius:15px;color:#a6a6ad;font-size:13px;font-weight:550;isolation:isolate;transition:color .2s}
+.life-nav-item:hover,.life-nav-item.active{color:#fff}.life-nav-item svg,.life-nav-item span:not(.life-nav-active){position:relative;z-index:1}
+.life-nav-active{position:absolute;inset:0;z-index:0;border-radius:15px;background:#ffffff13;border:1px solid #ffffff23;box-shadow:inset 0 1px 0 #ffffff13}
+.life-account{margin-top:auto;padding:17px 5px 0;display:flex;align-items:center;justify-content:space-between;gap:5px}.life-account span{display:flex;align-items:center;gap:8px;font-size:13px;overflow:hidden}
+.life-main{margin-left:264px;max-width:1600px;padding:34px clamp(22px,4vw,72px) 55px;min-height:100vh;display:flex;flex-direction:column;gap:18px}
+.life-top,.life-section-head,.habit-card-top,.life-list-row,.life-music-intro{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.life-top{padding:4px 0 10px}.life-top h1{font-size:clamp(30px,3.3vw,48px);line-height:1.1;letter-spacing:-.05em;font-weight:650;margin:5px 0 0}
+.life-hero,.life-panel{border:1px solid #ffffff18;box-shadow:inset 0 1px 0 #ffffff0b,0 18px 45px -32px #000;border-radius:27px;background:#101010}
+.life-hero{min-height:260px;position:relative;overflow:hidden;background:#101010;isolation:isolate;display:flex;align-items:center}
+.city-art{position:absolute;right:0;bottom:0;width:64%;height:100%;z-index:-1;opacity:.85;mask-image:linear-gradient(to right,transparent 0%,black 38%)}
+.hero-copy{padding:clamp(23px,4vw,50px);position:relative}.hero-copy h2{font-size:clamp(29px,4vw,55px);font-weight:650;line-height:1.12;letter-spacing:-.055em;margin:9px 0}
+.hero-copy p,.life-panel p,.life-section-head p,.life-music-intro p{color:#a1a1aa;font-size:14px;line-height:1.55}.hero-copy .life-actions{margin-top:22px}
+.life-panel{padding:clamp(18px,2.1vw,28px);min-width:0}.life-panel h2,.life-section-head h2{font-size:21px;letter-spacing:-.035em;font-weight:650;line-height:1.25}.life-panel h3{font-size:17px;font-weight:620;letter-spacing:-.02em;margin:6px 0}
+.life-section-head{margin-bottom:14px;flex-wrap:wrap}.life-section-head p{margin-top:3px}
+.life-dashboard-grid,.life-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.dashboard-habits{grid-column:span 2}
+.life-button,.life-icon{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #fff;border-radius:999px;background:#f5f5f5;color:#080808;font-size:13px;font-weight:650;min-height:38px;padding:0 16px;cursor:pointer;text-decoration:none;transition:background .18s,border-color .18s,transform .18s}
+.life-button:hover{background:#d4d4d4;transform:translateY(-1px)}.life-button.secondary,.life-icon{background:#ffffff0a;border-color:#ffffff24;color:#e4e4e7}.life-button.secondary:hover,.life-icon:hover{background:#ffffff18;border-color:#ffffff46}
+.life-icon{height:34px;min-height:34px;width:34px;padding:0;flex-shrink:0}.life-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.life-link{color:#e4e4e7;text-decoration:underline;text-underline-offset:4px;font-size:13px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.dashboard-number{font-size:clamp(29px,3vw,43px);letter-spacing:-.06em;font-weight:650;line-height:1.15;margin:9px 0}.dashboard-number small{font-size:14px;color:#a1a1aa;font-weight:500;letter-spacing:0}
+.life-progress{height:7px;background:#ffffff12;border-radius:20px;overflow:hidden;margin:12px 0}.life-progress span{display:block;height:100%;border-radius:20px;background:#e4e4e7;transition:width .65s cubic-bezier(.2,.75,.25,1)}
+.life-empty{display:flex;align-items:center;gap:9px;color:#92929a;border:1px dashed #ffffff22;border-radius:15px;padding:13px;font-size:13px;margin-top:12px}
+.life-list-row{border-bottom:1px solid #ffffff12;padding:11px 0;font-size:14px;flex-wrap:wrap}.life-list-row:last-child{border-bottom:0}.life-small{display:inline-flex;align-items:center;gap:5px;font-size:12px!important;color:#a1a1aa}.life-muted{color:#a1a1aa;font-size:13px;line-height:1.6}
+.water-dashboard,.habit-card-body{display:flex;align-items:center;gap:15px}.bottle-wrap{position:relative;flex-shrink:0;width:90px;display:flex;flex-direction:column;align-items:center}.bottle-svg{width:85px;height:132px;overflow:visible}.bottle-wrap strong,.habit-visual span{font-size:12px;color:#d4d4d8}.water-rise{transition:transform .85s cubic-bezier(.2,.75,.25,1)}
+.habit-card{display:flex;flex-direction:column;gap:8px}.habit-card-body{min-height:116px}.habit-visual{width:84px;height:100px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+.habit-orbit{width:70px;height:70px;border-radius:50%;border:1px solid #ffffff35;display:grid;place-items:center;background:#1c1c1c;box-shadow:inset 0 0 0 5px #101010,inset 0 0 0 6px #ffffff16;color:#e4e4e7}
+.kind-reading{border-radius:17px 8px 8px 17px}.kind-sleep{border-radius:50% 50% 40% 40%}.kind-meditation{box-shadow:0 0 0 4px #ffffff0c,inset 0 0 0 5px #101010}.kind-walking{border-radius:22px}.kind-exercise{border-radius:18px}
+.habit-buttons .life-button{font-size:12px;padding:0 10px;min-height:32px}
+.week-strip{display:flex;justify-content:space-between;gap:5px;margin:14px 0}.week-strip>div{display:grid;justify-items:center;gap:5px}.week-dot{width:20px;height:20px;border-radius:6px;border:1px solid #ffffff18}
+.heatmap{display:grid;grid-template-rows:repeat(7,13px);grid-auto-columns:13px;grid-auto-flow:column;gap:4px;overflow:auto;padding:4px}.heatmap span{border:1px solid #ffffff16;border-radius:3px}
+.life-form,.life-form-grid{display:grid;gap:14px}.life-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.life-form label,.life-label{display:grid;gap:6px;font-size:13px;color:#d4d4d8}.life-form .full{grid-column:1/-1}.life-form .field-input{width:100%}.life-days{display:flex;flex-wrap:wrap;gap:5px}.life-days legend{font-size:12px;color:#aaa;margin-bottom:6px}.life-days button{padding:6px 10px;border:1px solid #ffffff25;border-radius:12px;color:#aaa}.life-days button[aria-pressed=true]{background:#eee;color:#111}
+.life-divider{display:flex;align-items:center;gap:10px;font-size:12px;color:#aaa}.life-divider:before,.life-divider:after{content:'';height:1px;flex:1;background:#ffffff20}
+.compact{width:auto!important;min-width:90px;max-width:100%}.life-check{display:flex;align-items:center;gap:9px;margin:12px 0;font-size:14px}.life-check input{accent-color:#eee}.journal-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:#d4d4d8;max-height:260px;overflow:auto}
+.life-bars>div{display:grid;grid-template-columns:90px 1fr auto;align-items:center;gap:12px;font-size:13px}.chart-columns{height:170px;display:flex;align-items:end;gap:4px;border-bottom:1px solid #ffffff24}.chart-columns>div{flex:1;height:100%;display:flex;align-items:end}.chart-columns span{width:100%;background:#c7c7c7;border-radius:5px 5px 0 0;min-height:0}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:12px 0}.calendar-grid>span{text-align:center}.calendar-grid button{border:1px solid #ffffff18;border-radius:12px;min-height:45px;background:#181818;font-size:14px;display:grid;place-items:center}.calendar-grid button.selected{border-color:#eee;background:#ffffff19}.calendar-grid button span{font-size:10px;line-height:1}
+.focus-panel{display:grid;justify-items:center;gap:14px}.timer-face{width:210px;aspect-ratio:1;border-radius:50%;background:conic-gradient(#ddd var(--timer),#262626 0);display:grid;place-items:center;padding:5px}.timer-face span{background:#101010;border-radius:50%;width:100%;height:100%;display:grid;place-items:center;font-variant-numeric:tabular-nums;font-size:45px;font-weight:600;letter-spacing:-.05em}
+.music-card{display:flex;align-items:center;gap:16px;padding:15px}.music-card img,.music-cover-empty,.track-cover{width:84px;height:84px;object-fit:cover;border-radius:14px;flex-shrink:0}.music-cover-empty{display:grid;place-items:center;background:#242424;color:#aaa}.life-music-intro{flex-wrap:wrap}.spotify-float{position:fixed;right:16px;bottom:16px;width:min(340px,calc(100vw - 32px));z-index:30;border:1px solid #ffffff30;background:#171717;border-radius:20px;padding:7px;box-shadow:0 12px 40px #000a}.spotify-float .life-icon{position:absolute;right:5px;top:-39px}.spotify-float iframe{border:0;border-radius:14px;display:block}
+.life-footer{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:18px;color:#71717a;font-size:11px;letter-spacing:.06em}.life-mobile-header,.life-scrim{display:none}.life-auth-complete{padding:30px}
+@media(max-width:1200px){.life-dashboard-grid,.life-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.life-mobile-header{position:sticky;top:0;z-index:22;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:#101010e8;backdrop-filter:blur(18px);border-bottom:1px solid #ffffff20}.life-sidebar{display:none;top:62px;bottom:12px;left:12px;width:min(270px,calc(100vw - 24px));z-index:23}.life-sidebar.mobile-open{display:flex}.life-scrim{display:block;position:fixed;inset:60px 0 0;z-index:21;background:#0009}.life-main{margin-left:0;padding:20px 14px 36px;gap:13px}.life-top{padding:0 0 4px}.life-hero{min-height:220px}.city-art{width:78%;opacity:.48}.hero-copy{padding:22px}.life-dashboard-grid,.life-grid{grid-template-columns:1fr;gap:12px}.dashboard-habits{grid-column:auto}.life-panel,.life-hero{border-radius:21px}.life-form-grid{grid-template-columns:1fr}.life-form .full{grid-column:auto}.life-top>.life-button{padding:0 10px}.life-bars>div{grid-template-columns:65px 1fr auto;gap:5px}}
+@media(prefers-reduced-motion:reduce){.life-app *, .water-rise{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.habit-illustration{width:76px;height:76px}.illustration-progress{transition:stroke-dasharray .6s ease}.habit-visual{height:104px}
+@media(prefers-reduced-motion:no-preference){.kind-meditation .meditation-ring{transition:stroke .5s}.life-nav-item:hover{background:#ffffff08}}
+.life-trend{min-width:0;padding:12px 0}.life-trend svg{width:100%;display:block;margin-top:8px}.life-trend .life-list-row{padding:5px 0}
+.spotify-mini{display:flex;align-items:center;gap:9px;padding:10px}
+.spotify-mini>img{width:42px;height:42px;border-radius:9px;object-fit:cover}
+.spotify-mini .life-icon{position:static}
+.spotify-mini-title{min-width:0;flex:1;display:grid;gap:3px}
+.spotify-mini-title strong,.spotify-mini-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spotify-mini-title span{font-size:12px;color:#aaa}
+.spotify-mini .life-actions{gap:3px}
+.completion-overview{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.completion-overview .bottle-wrap{max-width:80px}
+.completion-overview .bottle-svg{height:112px}
+.life-skip{position:fixed;top:8px;left:8px;z-index:100;background:#fff;color:#000;padding:10px 16px;border-radius:10px;transform:translateY(-160%)}
+.life-skip:focus{transform:translateY(0)}

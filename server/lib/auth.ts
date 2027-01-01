@@ -151,14 +151,14 @@ export function setSessionCookie(req: Request, res: Response, rawToken: string):
   res.cookie(SESSION_COOKIE, rawToken, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: req.secure,
+    secure: req.secure || (IS_PROD && APP_URL.startsWith('https:')),
     maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000,
     path: '/',
   });
 }
 
 export function clearSessionCookie(req: Request, res: Response): void {
-  res.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/' });
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: req.secure || (IS_PROD && APP_URL.startsWith('https:')), path: '/' });
 }
 
 export function createSession(req: Request, res: Response, memberId: string): string {
@@ -205,7 +205,7 @@ export function attachMember(req: Request, _res: Response, next: NextFunction): 
     return;
   }
   const profile = findProfileById(session.member_id);
-  if (!profile || profile.status !== 'active' || (profile.approval_status && profile.approval_status !== 'approved')) {
+  if (!profile || profile.status !== 'active') {
     next();
     return;
   }

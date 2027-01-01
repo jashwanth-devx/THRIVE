@@ -139,9 +139,9 @@ export function tx<T>(fn: () => T): T {
   txDepth += 1;
   try {
     const result = fn();
-    txDepth -= 1;
     flushTxQueue();
     invoke(savepoint ? `RELEASE SAVEPOINT ${savepoint}` : 'COMMIT', []);
+    txDepth -= 1;
     return result;
   } catch (error) {
     txDepth -= 1;

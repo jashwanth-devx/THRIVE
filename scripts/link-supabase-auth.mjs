@@ -57,9 +57,11 @@ async function listAuthUsers() {
 }
 
 const ownerEmail = (process.env.OWNER_EMAIL || 'owner@thrive.local').toLowerCase();
-const ownerPassword = process.env.OWNER_PASSWORD || 'ThriveOwner#2026';
+const ownerPassword = process.env.OWNER_PASSWORD || '';
 const memberEmail = (process.env.MEMBER_EMAIL || 'riya@thrive.local').toLowerCase();
-const memberPassword = process.env.MEMBER_PASSWORD || 'ThriveMember#2026';
+const memberPassword = process.env.MEMBER_PASSWORD || '';
+
+if (!ownerPassword || !memberPassword) throw new Error('Explicit owner and member passwords are required.');
 
 const client = new pg.Client({ connectionString: DB_URL, ssl: sslConfig(DB_URL) });
 await client.connect();

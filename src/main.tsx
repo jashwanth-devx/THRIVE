@@ -25,3 +25,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </BrowserRouter>
   </StrictMode>
 );
+
+import './life/life.css';

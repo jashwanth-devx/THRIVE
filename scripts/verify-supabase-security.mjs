@@ -104,8 +104,8 @@ async function createTempAuthUser(email, profileId) {
 
 async function main() {
   await db.connect();
-  const ownerToken = await signIn('owner@thrive.local', 'ThriveOwner#2026').catch(() => null);
-  const adminToken = await signIn('riya@thrive.local', 'ThriveMember#2026').catch(() => null);
+  const ownerToken = await signIn(process.env.OWNER_EMAIL || 'owner@thrive.local', process.env.OWNER_PASSWORD || '').catch(() => null);
+  const adminToken = await signIn(process.env.MEMBER_EMAIL || 'riya@thrive.local', process.env.MEMBER_PASSWORD || '').catch(() => null);
   const authA = await createTempAuthUser(emails.a, profileA);
   const authB = await createTempAuthUser(emails.b, profileB);
   const memberAToken = await signIn(emails.a);

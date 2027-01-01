@@ -1,0 +1,470 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Activity, ArrowDownLeft, ArrowUpRight, BookOpen, CalendarDays, Check, Clock3, Droplets, Download, Dumbbell, Flame, Heart, Lock, Medal, Pencil, Plus, Settings2, Target, Trash2, Trophy, Wallet } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useLife, type Row } from '../context/LifeContext';
+import { useToast } from '../context/ToastContext';
+import { api, downloadFromApi, errorMessage } from '../lib/api';
+import { clampProgress, shiftDay, streaks, widgetNames, weekStart, measuredStreaks } from '../shared/life';
+import { CityArtwork, HabitVisual, Progress, WaterBottle } from './Visuals';
+import { LifeForm, type FormRequest } from './Forms';
+import { greeting, habitAmount, habitProgress, habitComplete, habitSummary, localDay, moneyRows, moneyText, moneyTotals, scheduled, habitDueOn, habitCompletedOn } from './types';
+import { MusicPage } from './Music';
+import { Modal, Input } from '../components/ui';
+import { createBackup, openBackup } from './backup';
+import { AnimatedMoney, TrendChart, balanceSeries, savingsSeries } from './Trends';
+
+export function Workspace(){
+  const {section='today'}=useParams(),{data,loading,error,reload,save,signIn}=useLife(),{user}=useAuth(),toast=useToast();
+  const [form,setForm]=useState<FormRequest|null>(null),[currency,setCurrency]=useState<'INR'|'USD'>('INR');
+  const today=data?.today||localDay();
+  useEffect(()=>setForm(null),[section]);
+  const open=(kind:FormRequest['kind'],row?:Row,habit?:Row)=>setForm({kind,row,habit});
+  async function action(path:string,method:string,body?:unknown){
+    try{await save(async()=>{await api(path,{method,body});});}catch(e){toast.error(errorMessage(e));}
+  }
+  function quick(h:Row,amount:number){
+    void action('/api/life/habits/'+h.id+'/log','POST',{day:today,amount,detail:''});
+  }
+  function archive(kind:string,id:string){
+    if(window.confirm('Archive this record? Its history will be retained.'))void action('/api/life/'+kind+'/'+id,'DELETE');
+  }
+  const summary=data?habitSummary(data,today):null;
+  const rows=data?moneyRows(data):[];
+  const totals=moneyTotals(rows,currency);
+  const water=data?.habits.find(h=>h.kind==='water'&&scheduled(h,today));
+  const waterAmount=water?habitAmount(water,today):0;
+  const focusToday=data?.focus.filter(f=>f.day===today).reduce((n,f)=>n+Number(f.minutes),0)||0;
+  const enabled=data?.preferences?data.preferences.widgets:widgetNames;
+  const show=(name:string)=>enabled.includes(name);
+  const Empty=({children}:{children:React.ReactNode})=><div className="life-empty"><Lock size={18}/><span>{children}</span></div>;
+  const Add=({kind,label}:{kind:FormRequest['kind'];label:string})=><button className="life-button" onClick={()=>open(kind)}><Plus size={16}/>{label}</button>;
+  const Heading=({title,sub,children}:{title:string;sub?:string;children?:React.ReactNode})=><div className="life-section-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{children}</div>;
+  const HabitCard=({h}:{h:Row})=>{
+    const amount=habitProgress(h,today),target=Number(h.target_amount),pct=clampProgress(amount,target);
+    return <article className="life-panel habit-card">
+      <div className="habit-card-top"><span className="life-eyebrow">{h.category||h.kind}</span><div className="life-actions">
+        <button className="life-icon" aria-label={'Edit '+h.name} onClick={()=>open('habits',h)}><Pencil size={15}/></button>
+        <button className="life-icon" aria-label={'Archive '+h.name} onClick={()=>archive('habits',h.id)}><Trash2 size={15}/></button>
+      </div></div>
+      <div className="habit-card-body"><HabitVisual kind={h.kind} amount={amount} target={target} style={h.visual_style}/>
+        <div><h3>{h.name}</h3><p>{amount.toLocaleString()} / {target.toLocaleString()} {h.measurement_unit}{h.target_period==='weekly'?' this week':''}</p>
+          <p className="life-small"><Flame size={14}/> {h.streak?.current||0} {h.target_period==='weekly'?'week':'day'} streak</p></div>
+      </div>
+      <Progress value={pct}/>
+      <div className="life-actions habit-buttons">
+        {h.kind==='water'?[100,200,250,500].map(n=><button key={n} className="life-button secondary" onClick={()=>quick(h,n)}>+{n} ml</button>)
+        :h.kind==='check'?<button className="life-button" onClick={()=>{
+          if(amount>=target){
+            void action('/api/life/habits/'+h.id+'/uncheck','POST',{day:today});
+          }else quick(h,1);
+        }}>{amount>=target?<><Check size={15}/> Completed</>:'Mark complete'}</button>
+        :<button className="life-button secondary" onClick={()=>open('log',undefined,h)}><Plus size={15}/> Log {h.measurement_unit}</button>}
+      </div>
+    </article>;
+  };
+  let content:React.ReactNode;
+  if(section==='today'){
+    content=<>
+      <section className="life-hero">{data?.preferences?.artwork!=='plain'&&<CityArtwork/>}<div className="hero-copy">
+        <span className="life-eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</span>
+        <h2>{greeting()}{user?', '+user.displayName.split(' ')[0]:''}.</h2>
+        <p>Build a little momentum today.</p>
+        <div className="life-actions"><Add kind="habits" label="Add a habit"/><Link className="life-button secondary" to="/app/week">View your week</Link></div>
+      </div></section>
+      <div className="life-dashboard-grid">
+        {show('habits')&&<section className="life-panel dashboard-habits"><Heading title="Daily habits" sub="Your scheduled routine"/>
+          <div className="completion-overview"><div><div className="dashboard-number">{summary?summary.done:0}<small> / {summary?.due.length||0} complete</small></div>
+          <p className="life-muted">Daily completion</p></div><WaterBottle amount={summary?.done||0} target={summary?.due.length||0}/></div>
+          <Progress value={summary?.percent||0}/>
+          {summary?.due.length?<div className="life-list">{summary.due.map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><Link to="/app/habits">{clampProgress(habitProgress(h,today),Number(h.target_amount))}%</Link></div>)}</div>
+            :<Empty>Start a habit to track your daily progress.</Empty>}
+        </section>}
+        {show('water')&&<section className="life-panel"><Heading title="Water" sub="Daily hydration"/>
+          <div className="water-dashboard"><WaterBottle amount={waterAmount} target={Number(water?.target_amount||0)}/><div><div className="dashboard-number">{waterAmount}<small> ml</small></div>
+            <p className="life-muted">{water?'of '+water.target_amount+' ml · '+Math.max(0,Number(water.target_amount)-waterAmount)+' ml remaining':'Set a water target'}</p>
+            {water?<button className="life-button secondary" onClick={()=>quick(water,250)}>+ 250 ml</button>:<button className="life-button secondary" onClick={()=>open('habits')}>Add habit</button>}
+          </div></div></section>}
+        {show('body')&&<section className="life-panel"><Heading title="Body" sub="Movement and sleep"/>
+          <div className="life-list">{(data?.habits||[]).filter(h=>['exercise','sleep','walking','meditation'].includes(h.kind)).map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><span>{habitAmount(h,today)} {h.measurement_unit}</span></div>)}</div>
+          <Link className="life-link" to="/app/body">Open body</Link></section>}
+        {show('reading')&&<section className="life-panel"><Heading title="Reading" sub="Pages and time"/>
+          <div className="dashboard-number">{(data?.habits||[]).filter(h=>h.kind==='reading').reduce((n,h)=>n+habitAmount(h,today),0)}<small> logged today</small></div>
+          <Link className="life-link" to="/app/reading">Open reading</Link></section>}
+        {show('focus')&&<section className="life-panel"><Heading title="Focus" sub="Completed sessions"/>
+          <div className="dashboard-number">{focusToday}<small> min today</small></div><Link className="life-link" to="/app/focus">Start a session</Link></section>}
+        {show('money')&&<section className="life-panel"><Heading title="Money" sub={'Private balance · '+currency}/>
+          <div className="dashboard-number"><AnimatedMoney value={totals.balance} currency={currency}/></div>
+          <p className="life-muted">{moneyText(totals.income,currency)} in · {moneyText(totals.expense,currency)} out</p>
+          <Link className="life-link" to="/app/money">Open money</Link>
+          {rows.slice(0,3).map(r=><div className="life-list-row" key={r.id}><span>{r.category}</span><span>{moneyText(Number(r.amount),r.currency)}</span></div>)}
+          {(data?.savings||[]).slice(0,2).map(r=><div className="life-list-row" key={r.id}><span>{r.title}</span><span>{clampProgress(r.saved,r.target)}%</span></div>)}
+        </section>}
+        {show('goals')&&<section className="life-panel"><Heading title="Goals" sub="Weekly and monthly targets"/>
+          {(data?.goals||[]).slice(0,3).map(g=><div className="life-list-row" key={g.id}><span>{g.title}</span><span>{clampProgress(g.progress,g.target)}%</span></div>)}
+          <Link className="life-link" to="/app/goals">View goals</Link></section>}
+        {show('weekly')&&<section className="life-panel"><Heading title="Consistency" sub="Last seven days"/>
+          <WeekStrip today={today} data={data}/><p className="life-small"><Flame size={15}/> {summary?.streak.current||0} day streak · {summary?.xp||0} XP · Level {summary?.level||1}</p>
+          <Link className="life-link" to="/app/achievements">View achievements</Link></section>}
+        {show('leaderboard')&&<section className="life-panel"><Heading title="Leaderboard" sub="Opt-in community ranking"/><DashboardRank optedIn={!!data?.preferences?.leaderboard_opt_in} username={user?.username}/><Link className="life-link" to="/app/leaderboard">Explore rankings</Link></section>}
+        {show('music')&&<section className="life-panel"><Heading title="Music" sub="Sound for your routine"/><Link className="life-link" to="/app/music">Browse Spotify collections</Link></section>}
+      </div>
+      <div className="life-actions"><Link className="life-link" to="/app/settings"><Settings2 size={15}/> Customize dashboard</Link></div>
+    </>;
+  }else if(['habits','body','reading'].includes(section)){
+    const filtered=(data?.habits||[]).filter(h=>section==='habits'||(section==='reading'?h.kind==='reading':['water','exercise','sleep','meditation','walking'].includes(h.kind)));
+    content=<><Heading title={section==='habits'?'Habit studio':section==='body'?'Health & wellness':'Reading room'} sub="Log real progress and review your history."><Add kind="habits" label="Add habit"/></Heading>
+      {filtered.length?<div className="life-grid">{filtered.map(h=><HabitCard key={h.id} h={h}/>)}</div>:<Empty>No habits yet. Add one using a template or your own target.</Empty>}
+      <section className="life-panel"><Heading title="Habit heatmap" sub="Completed habits by day over the last 12 weeks"/><Heatmap data={data} today={today}/></section>
+      {section==='body'&&<BodyInsights data={data} today={today} Heading={Heading}/>}
+      <section className="life-panel"><Heading title="Measurement history"/>
+        {(data?.measurements||[]).filter(l=>filtered.some(h=>h.id===l.habit_id)).slice().reverse().slice(0,40).map(l=><div className="life-list-row" key={l.id}>
+          <span>{filtered.find(h=>h.id===l.habit_id)?.name} · {l.day}</span><span>{l.amount} {filtered.find(h=>h.id===l.habit_id)?.measurement_unit}{l.detail?' · '+l.detail:''}</span>
+          <button className="life-icon" aria-label="Archive measurement" onClick={()=>void action('/api/life/measurements/'+l.id,'DELETE')}><Trash2 size={14}/></button>
+        </div>)}
+        {!data?.measurements.length&&<Empty>No measurements logged yet.</Empty>}
+      </section>
+    </>;
+  }else if(section==='money'){
+    content=<MoneyPage {...{data,today,rows,currency,setCurrency,open,archive,Heading,Empty,Add}}/>;
+  }else if(section==='journal'||section==='goals'){
+    const kind=section==='journal'?'journal':'goals', list=data?.[kind]||[];
+    content=<><Heading title={kind==='journal'?'Private reflections':'Personal goals'} sub={kind==='journal'?'Your journal is visible only to you.':'Set weekly and monthly targets.'}><Add kind={kind} label={kind==='journal'?'Write entry':'Add goal'}/></Heading>
+      {list.length?<div className="life-grid">{list.map(r=>{
+        const linked=data?.habits.find(h=>h.id===r.habit_id);
+        const progress=Number(r.progress);
+        return <article className="life-panel" key={r.id}><span className="life-eyebrow">{kind==='journal'?r.day:r.period}</span>
+          <h3>{kind==='journal'?'Daily entry':r.title}</h3>
+          {kind==='journal'?<div className="journal-text">{[r.reflection,r.gratitude,r.notes].filter(Boolean).join('\n\n')}</div>
+          :<><p className="life-muted">{progress} / {r.target}{linked?' · linked habit':''}</p><Progress value={clampProgress(progress,r.target)}/></>}
+          <div className="life-actions"><button className="life-button secondary" onClick={()=>open(kind,r)}><Pencil size={14}/> Edit</button>
+            <button className="life-icon" aria-label="Archive entry" onClick={()=>archive(kind,r.id)}><Trash2 size={15}/></button></div>
+        </article>;
+      })}</div>:<Empty>{kind==='journal'?'No journal entries yet.':'No goals yet.'}</Empty>}</>;
+  }else if(section==='focus')content=<FocusPage open={open} data={data} Heading={Heading}/>;
+  else if(section==='week'||section==='calendar')content=<CalendarPage data={data} today={today} month={section==='calendar'} Heading={Heading}/>;
+  else if(section==='analytics'||section==='achievements')content=<AnalyticsPage data={data} today={today} achievements={section==='achievements'} Heading={Heading}/>;
+  else if(section==='leaderboard')content=<LeaderboardPage/>;
+  else if(section==='music')content=<MusicPage/>;
+  else if(section==='settings')content=<SettingsPage/>;
+  else content=<Empty>Page not found. <Link to="/app/today">Return to Today</Link></Empty>;
+  return <>
+    {loading&&<p className="life-muted" role="status">Updating your workspace…</p>}
+    {error&&<div className="life-panel" role="alert">{error} <button className="life-button secondary" onClick={()=>void reload()}>Retry</button></div>}
+    {content}
+    {form&&<LifeForm key={form.kind+(form.row?.id||form.habit?.id||'')} request={form} onClose={()=>setForm(null)}/>}
+  </>;
+}
+function BodyInsights({data,today,Heading}:{data:Data;today:string;Heading:Head}){
+  const habits=data?.habits||[],logs=data?.measurements||[];
+  const exerciseIds=new Set(habits.filter(h=>h.kind==='exercise'&&['minutes','min'].includes(String(h.measurement_unit).toLowerCase())).map(h=>h.id));
+  const minutes=logs.filter(l=>exerciseIds.has(l.habit_id)&&l.day>=shiftDay(today,-6)&&l.day<=today).reduce((n,l)=>n+Number(l.amount),0);
+  const sleepIds=new Set(habits.filter(h=>h.kind==='sleep').map(h=>h.id));
+  const bedtimes=logs.filter(l=>sleepIds.has(l.habit_id)&&l.day>=shiftDay(today,-6)&&l.day<=today)
+    .map(l=>String(l.detail||'').match(/(\d{2}):(\d{2})[–-](\d{2}):(\d{2})/))
+    .filter((m):m is RegExpMatchArray=>!!m).map(m=>Number(m[1])*60+Number(m[2]));
+  let deviation:number|null=null;
+  if(bedtimes.length>=2){
+    const angles=bedtimes.map(m=>m/1440*2*Math.PI);
+    const center=Math.atan2(angles.reduce((n,a)=>n+Math.sin(a),0),angles.reduce((n,a)=>n+Math.cos(a),0))*1440/(2*Math.PI);
+    deviation=Math.round(bedtimes.reduce((n,m)=>n+Math.abs(((m-center+2160)%1440)-720),0)/bedtimes.length);
+  }
+  return <section className="life-panel"><Heading title="Weekly wellness" sub="Last seven days"/>
+    <div className="life-list-row"><span>Exercise time</span><strong>{minutes} min</strong></div>
+    <div className="life-list-row"><span>Bedtime variation</span><strong>{deviation===null?'At least two sleep logs needed':deviation+' min average'}</strong></div>
+  </section>;
+}
+function WeekStrip({today,data}:{today:string;data:ReturnType<typeof useLife>['data']}){
+  const s=data?habitSummary(data,today):null;
+  return <div className="week-strip">{Array.from({length:7},(_,i)=>shiftDay(today,i-6)).map(d=>{
+    const a=s?.activity[d];const pct=clampProgress(a?.done||0,a?.due||0);
+    return <div key={d}><span className="life-small">{new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'})}</span>
+      <span className="week-dot" style={{background:'rgba(255,255,255,'+(0.05+pct*.0085)+')'}} title={pct+'% complete'}/></div>;
+  })}</div>;
+}
+function Heatmap({data,today}:{data:ReturnType<typeof useLife>['data'];today:string}){
+  const days=Array.from({length:84},(_,i)=>shiftDay(today,i-83));
+  return <div className="heatmap" aria-label="Habit completion heatmap">{days.map(d=>{
+    const due=(data?.habits||[]).filter(h=>habitDueOn(h,d)),done=due.filter(h=>habitCompletedOn(h,d)).length;
+    const pct=clampProgress(done,due.length);
+    return <span key={d} title={d+': '+done+'/'+due.length+' completed'} style={{background:'rgba(255,255,255,'+(0.06+pct*.0084)+')'}}/>;
+  })}</div>;
+}
+type Data=ReturnType<typeof useLife>['data'];
+type Open=(kind:FormRequest['kind'],row?:Row,habit?:Row)=>void;
+type Head=({title,sub,children}:{title:string;sub?:string;children?:React.ReactNode})=>React.ReactElement;
+type EmptyView=({children}:{children:React.ReactNode})=>React.ReactElement;
+type AddView=({kind,label}:{kind:FormRequest['kind'];label:string})=>React.ReactElement;
+function MoneyPage({data,today,rows,currency,setCurrency,open,archive,Heading,Empty,Add}:{
+  data:Data;today:string;rows:Row[];currency:'INR'|'USD';setCurrency:(c:'INR'|'USD')=>void;open:Open;
+  archive:(kind:string,id:string)=>void;Heading:Head;Empty:EmptyView;Add:AddView;
+}){
+  const [search,setSearch]=useState(''),[kind,setKind]=useState('all'),[period,setPeriod]=useState<'week'|'month'>('month');
+  const start=period==='month'?today.slice(0,7)+'-01':shiftDay(today,-6);
+  const periodRows=rows.filter(r=>r.day>=start&&r.day<=today);
+  const total=moneyTotals(rows,currency),monthly=moneyTotals(periodRows,currency);
+  const filtered=rows.filter(r=>(kind==='all'||r.kind===kind)&&[r.category,r.description,r.payment_method].join(' ').toLowerCase().includes(search.toLowerCase()));
+  const balance=balanceSeries(rows,start,today,currency);
+  const savings=savingsSeries(data?.savingsEvents||[],start,today,currency);
+  const categories:Record<string,number>={};
+  for(const r of periodRows.filter(r=>r.kind==='expense'&&r.currency===currency))categories[r.category]=(categories[r.category]||0)+Number(r.amount);
+  return <>
+    <Heading title="Money overview" sub="Private finances · totals shown in the selected currency"><Add kind="money" label="Add transaction"/></Heading>
+    <div className="life-actions"><select className="field-input compact" aria-label="Display currency" value={currency} onChange={e=>setCurrency(e.target.value as 'INR'|'USD')}><option>INR</option><option>USD</option></select></div>
+    <div className="life-grid">{[['Balance',total.balance,Wallet],['Income',total.income,ArrowDownLeft],['Expenses',total.expense,ArrowUpRight]].map(([label,value,Icon]:any)=><div className="life-panel" key={label}>
+      <div className="life-small"><Icon size={17}/> {label}</div><div className="dashboard-number"><AnimatedMoney value={value} currency={currency}/></div>
+    </div>)}</div>
+    <section className="life-panel"><Heading title="Financial report" sub="Income, spending and net balance for the selected period">
+      <select className="field-input compact" aria-label="Report period" value={period} onChange={e=>setPeriod(e.target.value as 'week'|'month')}><option value="week">Last 7 days</option><option value="month">This month</option></select>
+    </Heading>
+    <div className="life-bars">{[['Income',monthly.income],['Expenses',monthly.expense],['Net balance',monthly.balance]].map(([label,n])=><div key={label}><span>{label}</span><Progress value={Math.abs(Number(n))/Math.max(monthly.income,monthly.expense,1)*100}/><strong>{moneyText(Number(n),currency)}</strong></div>)}</div>
+    <p className="life-muted">Spending by category</p>{Object.entries(categories).map(([c,n])=><div className="life-list-row" key={c}><span>{c}</span><span>{moneyText(n,currency)}</span></div>)}
+    {!Object.keys(categories).length&&<p className="life-muted">No expenses in this period.</p>}
+    <div className="life-grid">
+      <TrendChart label="Balance trend" values={balance.values} days={balance.days} currency={currency}/>
+      {savings.hasData?<TrendChart label="Savings trend" values={savings.values} days={savings.days} currency={currency}/>:<p className="life-muted">Savings trends appear after a saved balance is recorded.</p>}
+    </div>
+    </section>
+    <section className="life-panel"><Heading title="Transaction history"><Add kind="money" label="Add transaction"/></Heading>
+      <div className="life-actions"><input className="field-input compact" placeholder="Search transactions" aria-label="Search transactions" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <select className="field-input compact" aria-label="Transaction type" value={kind} onChange={e=>setKind(e.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expenses</option></select></div>
+      {filtered.map(r=><div className="life-list-row" key={r.id}><div><strong>{r.category}</strong><p className="life-small">{r.day} · {r.kind}{r.legacy?' · historical':''}</p><p className="life-small">{r.description}</p></div>
+        <span>{moneyText(Number(r.amount),r.currency)}</span>{!r.legacy&&<div className="life-actions"><button className="life-icon" aria-label="Edit transaction" onClick={()=>open('money',r)}><Pencil size={15}/></button>
+        <button className="life-icon" aria-label="Archive transaction" onClick={()=>archive('money',r.id)}><Trash2 size={15}/></button></div>}</div>)}
+      {!filtered.length&&<Empty>No matching transactions.</Empty>}
+    </section>
+    <section className="life-panel"><Heading title="Monthly budgets" sub="Warnings appear as spending approaches your limit."><Add kind="budgets" label="Set budget"/></Heading>
+      {(data?.budgets||[]).map(b=>{
+        const used=rows.filter(r=>r.kind==='expense'&&r.category===b.category&&r.currency===b.currency&&r.day>=today.slice(0,7)+'-01'&&r.day<=today).reduce((n,r)=>n+Number(r.amount),0);
+        const pct=clampProgress(used,Number(b.monthly_limit));
+        return <div className="life-list" key={b.id}><div className="life-list-row"><strong>{b.category}</strong><span>{moneyText(used,b.currency)} / {moneyText(b.monthly_limit,b.currency)}</span>
+          <button className="life-icon" aria-label="Edit budget" onClick={()=>open('budgets',b)}><Pencil size={15}/></button>
+          <button className="life-icon" aria-label="Archive budget" onClick={()=>archive('budgets',b.id)}><Trash2 size={15}/></button></div>
+          <Progress value={pct}/><p className="life-small">{pct>=100?'Limit reached':pct>=80?'Approaching limit':moneyText(Math.max(0,b.monthly_limit-used),b.currency)+' remaining'}</p></div>;
+      })}
+      {!data?.budgets.length&&<Empty>No budgets set.</Empty>}
+    </section>
+    <section className="life-panel"><Heading title="Savings goals"><Add kind="savings" label="Add savings goal"/></Heading>
+      <div className="life-grid">{(data?.savings||[]).map(s=><article className="life-panel" key={s.id}><h3>{s.title}</h3><p>{moneyText(s.saved,s.currency)} / {moneyText(s.target,s.currency)}</p>
+        <Progress value={clampProgress(s.saved,s.target)}/><p className="life-small">{s.due_date?'Target '+s.due_date:'No target date'}</p>
+        <div className="life-actions"><button className="life-button secondary" onClick={()=>open('savings',s)}>Edit</button><button className="life-icon" aria-label="Archive savings goal" onClick={()=>archive('savings',s.id)}><Trash2 size={15}/></button></div>
+      </article>)}</div>{!data?.savings.length&&<Empty>No savings goals yet.</Empty>}
+    </section>
+  </>;
+}
+function FocusPage({open,data,Heading}:{open:Open;data:Data;Heading:Head}){
+  const {save}=useLife(),toast=useToast();
+  const [savedTimer]=useState(()=>{
+    try{
+      const v=JSON.parse(sessionStorage.getItem('thrive-focus-timer')||'null');
+      if(v&&Number.isInteger(v.focus)&&v.focus>=1&&v.focus<=180&&Number.isInteger(v.rest)&&v.rest>=1&&v.rest<=60&&
+        ['focus','break'].includes(v.mode)&&Number.isFinite(v.remaining)&&v.remaining>=0&&
+        (v.end===null||Number.isFinite(v.end)))return v as {focus:number;rest:number;mode:'focus'|'break';remaining:number;end:number|null;finished:boolean};
+    }catch{}
+    return null;
+  });
+  const [focus,setFocus]=useState(savedTimer?.focus||Number(data?.preferences?.focus_minutes||25)),[rest,setRest]=useState(savedTimer?.rest||Number(data?.preferences?.break_minutes||5));
+  const [mode,setMode]=useState<'focus'|'break'>(savedTimer?.mode||'focus'),[remaining,setRemaining]=useState(savedTimer?.remaining??focus*60),[end,setEnd]=useState<number|null>(savedTimer?.end||null),[finished,setFinished]=useState(!!savedTimer?.finished);
+  useEffect(()=>{
+    try{sessionStorage.setItem('thrive-focus-timer',JSON.stringify({focus,rest,mode,remaining,end,finished}));}catch{}
+  },[focus,rest,mode,remaining,end,finished]);
+  useEffect(()=>{
+    if(!end)return;
+    const tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));setRemaining(n);if(!n){setEnd(null);setFinished(true);}};
+    tick();const timer=setInterval(tick,250);return ()=>clearInterval(timer);
+  },[end]);
+  function reset(m=mode){setEnd(null);setMode(m);setRemaining((m==='focus'?focus:rest)*60);setFinished(false);}
+  async function durations(){
+    try{await save(async()=>{const p=data?.preferences;await api('/api/life/preferences',{method:'PUT',body:{widgets:p?.widgets||[...widgetNames],focus_minutes:focus,break_minutes:rest,reminders_enabled:!!p?.reminders_enabled,routine_time:p?.routine_time?.slice(0,5)||null,leaderboard_opt_in:!!p?.leaderboard_opt_in,artwork:p?.artwork||'city'}});});}
+    catch(e){toast.error(errorMessage(e));}
+  }
+  async function record(){
+    try{await save(async()=>{await api('/api/life/focus',{body:{day:data?.today||localDay(),minutes:focus,label:'Pomodoro'}});});reset();}catch(e){toast.error(errorMessage(e));}
+  }
+  return <>
+    <section className="life-panel focus-panel"><Heading title="Focus timer" sub="A quiet interval for one task."/>
+      <div className="life-actions">{(['focus','break'] as const).map(m=><button key={m} className={'life-button '+(mode===m?'':'secondary')} onClick={()=>reset(m)}>{m}</button>)}</div>
+      <div className="timer-face" style={{'--timer':Math.max(0,Math.min(100,remaining/((mode==='focus'?focus:rest)*60)*100))+'%'} as React.CSSProperties}>
+        <span>{String(Math.floor(remaining/60)).padStart(2,'0')}:{String(remaining%60).padStart(2,'0')}</span>
+      </div>
+      <div className="life-actions"><button className="life-button" onClick={()=>end?setEnd(null):setEnd(Date.now()+remaining*1000)} disabled={finished}>{end?'Pause':'Start'}</button>
+      <button className="life-button secondary" onClick={()=>reset()}>Reset</button></div>
+      {finished&&mode==='focus'&&<button className="life-button" onClick={()=>void record()}>Save completed session</button>}
+      {finished&&mode==='break'&&<button className="life-button" onClick={()=>reset('focus')}>Start next focus</button>}
+      <div className="life-actions">{[['Focus',focus,setFocus],['Break',rest,setRest]].map(([label,value,set]:any)=><label key={label} className="life-label">{label} minutes
+        <input type="number" min="1" max={label==='Focus'?180:60} value={value} className="field-input compact" onChange={e=>{const n=Number(e.target.value);if(n>=1&&n<=(label==='Focus'?180:60)){set(n);setEnd(null);setFinished(false);setRemaining((label==='Focus'?n:focus)*60);}}}/>
+      </label>)}<button className="life-button secondary" onClick={()=>void durations()}>Save durations</button></div>
+    </section>
+    <section className="life-panel"><Heading title="Session history" sub={String((data?.focus||[]).filter(f=>f.day===(data?.today||localDay())).reduce((n,f)=>n+Number(f.minutes),0))+' minutes today'}/>
+      {(data?.focus||[]).slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).map(f=><div className="life-list-row" key={f.id}><span>{f.label||'Focus session'} · {f.day}</span><strong>{f.minutes} min</strong></div>)}
+      {!data?.focus.length&&<p className="life-muted">Completed sessions will appear here.</p>}
+      <button className="life-button secondary" onClick={()=>open('focus')}>Log a session</button>
+    </section>
+  </>;
+}
+function CalendarPage({data,today,month,Heading}:{data:Data;today:string;month:boolean;Heading:Head}){
+  const [anchor,setAnchor]=useState(today),[selected,setSelected]=useState(today);
+  const first=month?anchor.slice(0,7)+'-01':shiftDay(anchor,-((new Date(anchor+'T12:00:00Z').getUTCDay()+6)%7));
+  const gridStart=month?shiftDay(first,-((new Date(first+'T12:00:00Z').getUTCDay()+6)%7)):first;
+  const days=Array.from({length:month?42:7},(_,i)=>shiftDay(gridStart,i));
+  function move(n:number){
+    let d:Date;
+    if(month){d=new Date(anchor.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);setAnchor(d.toISOString().slice(0,10));}
+    else setAnchor(shiftDay(anchor,n*7));
+  }
+  const events=(d:string)=>[
+    ...(data?.habits||[]).filter(h=>habitCompletedOn(h,d)).map(h=>'Habit · '+h.name),
+    ...(data?.focus||[]).filter(f=>f.day===d).map(f=>'Focus · '+f.minutes+' min'),
+    ...moneyRows(data||{money:[],legacyMoney:[]} as any).filter(r=>r.day===d).map(r=>'Money · '+r.category),
+    ...(data?.journal||[]).filter(j=>j.day===d).map(()=> 'Private journal'),
+  ];
+  return <section className="life-panel"><Heading title={month?'Monthly calendar':'Weekly planning'} sub={new Date(first+'T12:00:00').toLocaleDateString(undefined,{month:'long',year:'numeric'})}>
+    <div className="life-actions"><button className="life-button secondary" onClick={()=>move(-1)}>Previous</button><button className="life-button secondary" onClick={()=>move(1)}>Next</button></div></Heading>
+    <div className="calendar-grid">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><span className="life-small" key={d}>{d}</span>)}
+      {days.map(d=><button key={d} className={selected===d?'selected':''} onClick={()=>setSelected(d)} aria-label={d+', '+events(d).length+' entries'}>
+        {Number(d.slice(-2))}<span>{events(d).length?'•'.repeat(Math.min(3,events(d).length)):''}</span></button>)}</div>
+    <h3>{selected}</h3>{events(selected).length?events(selected).map((e,i)=><div className="life-list-row" key={i}>{e}</div>):<p className="life-muted">No recorded activity for this day.</p>}
+  </section>;
+}
+function AnalyticsPage({data,today,achievements,Heading}:{data:Data;today:string;achievements:boolean;Heading:Head}){
+  const [period,setPeriod]=useState(7),[currency,setCurrency]=useState<'INR'|'USD'>('INR');
+  const summary=data?habitSummary(data,today):null;
+  const days=Array.from({length:period},(_,i)=>shiftDay(today,i-period+1));
+  const series=days.map(d=>{
+    const due=(data?.habits||[]).filter(h=>habitDueOn(h,d)),done=due.filter(h=>habitCompletedOn(h,d)).length;
+    const focus=(data?.focus||[]).filter(f=>f.day===d).reduce((n,f)=>n+Number(f.minutes),0);
+    return {d,due:due.length,done,focus};
+  });
+  const totalDone=series.reduce((n,x)=>n+x.done,0),totalDue=series.reduce((n,x)=>n+x.due,0);
+  if(achievements){
+    const badges=[['First habit',(data?.habits||[]).some(h=>Object.keys(h.amounts||{}).some(d=>habitComplete(h,d)))],['Seven-day streak',(summary?.streak.best||0)>=7],['Daily finish',series.some(s=>s.due>0&&s.done===s.due)],['Weekly goal',(data?.goals||[]).some(g=>g.period==='weekly'&&g.progress>=g.target)],['Monthly consistency',(summary?.streak.best||0)>=30],['100 XP',(summary?.xp||0)>=100]];
+    return <><Heading title="Achievements" sub="Milestones earned from your recorded activity."/><div className="life-grid">{badges.map(([name,earned])=><div className="life-panel" key={String(name)}><Medal size={28}/><h3>{name}</h3><p className="life-muted">{earned?'Unlocked':'In progress'}</p></div>)}</div></>;
+  }
+  const financial=moneyTotals(moneyRows(data||{money:[],legacyMoney:[]} as any).filter(r=>r.day>=days[0]&&r.day<=today),currency);
+  const records=(data?.habits||[]).map(h=>({name:h.name,id:h.id,unit:h.target_period==='weekly'?'weeks':'days',...measuredStreaks(h.amounts||{},Number(h.target_amount),h.target_period==='weekly',today)})).filter(r=>r.best>0).sort((a,b)=>b.best-a.best);
+  const habits=data?.habits||[];
+  const weeks=[...new Set(habits.flatMap(h=>Object.keys(h.amounts||{}).map(weekStart)))];
+  const bestWeeks=weeks.map(start=>{
+    const dates=Array.from({length:7},(_,i)=>shiftDay(start,i)).filter(d=>d<=today);
+    let due=0,done=0;
+    for(const h of habits){
+      const scheduledDays=dates.filter(d=>scheduled(h,d));
+      if(h.target_period==='weekly'){if(scheduledDays.length){due++;if(habitComplete(h,dates[dates.length-1]))done++;}}
+      else for(const d of scheduledDays){due++;if(habitComplete(h,d))done++;}
+    }
+    return {start,due,done};
+  }).filter(w=>w.due>0&&w.done>0).sort((a,b)=>b.done/b.due-a.done/a.due||b.done-a.done);
+  const months=[...new Set(habits.flatMap(h=>Object.keys(h.amounts||{}).map(d=>d.slice(0,7))))];
+  const monthly=months.map(month=>({month,completions:habits.reduce((n,h)=>{
+    const keys=Object.keys(h.amounts||{}).filter(d=>d.startsWith(month)&&habitComplete(h,d));
+    return n+(h.target_period==='weekly'?new Set(keys.map(weekStart)).size:keys.length);
+  },0)})).filter(m=>m.completions>0).sort((a,b)=>b.completions-a.completions);
+  return <>
+    <Heading title="Personal analytics" sub="Reports from your saved records."><select className="field-input compact" value={period} aria-label="Analytics period" onChange={e=>setPeriod(Number(e.target.value))}><option value={7}>Weekly</option><option value={30}>Monthly</option></select></Heading>
+    <div className="life-grid">{[['Completion',clampProgress(totalDone,totalDue)+'%'],['Current streak',(summary?.streak.current||0)+' days'],['XP',summary?.xp||0],['Focus',series.reduce((n,s)=>n+s.focus,0)+' min']].map(([l,v])=><div className="life-panel" key={l}><span className="life-small">{l}</span><div className="dashboard-number">{v}</div></div>)}</div>
+    <section className="life-panel"><Heading title="Habit consistency" sub="Daily completion percentage"/>
+      <div className="chart-columns">{series.map(s=><div key={s.d} title={s.d+' · '+s.done+'/'+s.due}><span style={{height:clampProgress(s.done,s.due)+'%'}}/></div>)}</div>
+    </section>
+    <section className="life-panel"><Heading title="Financial summary" sub={currency+' entries only'}><select className="field-input compact" aria-label="Report currency" value={currency} onChange={e=>setCurrency(e.target.value as 'INR'|'USD')}><option>INR</option><option>USD</option></select></Heading><div className="life-list-row"><span>Income</span><strong>{moneyText(financial.income,currency)}</strong></div>
+      <div className="life-list-row"><span>Expenses</span><strong>{moneyText(financial.expense,currency)}</strong></div><div className="life-list-row"><span>Net balance</span><strong>{moneyText(financial.balance,currency)}</strong></div></section>
+    <section className="life-panel"><Heading title="Personal records" sub="Longest recorded streak by habit"/>
+      {records.map(r=><div key={r.id} className="life-list-row"><span>{r.name}</span><strong>{r.best} {r.unit}</strong></div>)}
+      {!records.length&&<p className="life-muted">Records appear after you log habits.</p>}
+    </section>
+    <section className="life-panel"><Heading title="Best completion week" sub="Highest scheduled completion rate"/>
+      {bestWeeks[0]?<div className="life-list-row"><span>Week of {bestWeeks[0].start}</span><strong>{clampProgress(bestWeeks[0].done,bestWeeks[0].due)}%</strong></div>:<p className="life-muted">Log habits to establish a record.</p>}
+    </section>
+    <section className="life-panel"><Heading title="Monthly achievements" sub="Months with completed habits"/>
+      {monthly.sort((a,b)=>b.month.localeCompare(a.month)).map(m=><div key={m.month} className="life-list-row"><span>{m.month}</span><strong>{m.completions} completions</strong></div>)}
+      {!monthly.length&&<p className="life-muted">No monthly achievements yet.</p>}
+    </section>
+  </>;
+}
+function DashboardRank({optedIn,username}:{optedIn:boolean;username?:string}){
+  const [rank,setRank]=useState<number|null>(null);
+  useEffect(()=>{
+    let live=true;setRank(null);
+    if(optedIn&&username)void api<{leaderboard:Array<{username:string;rank:number}>}>('/api/life/public?period=weekly')
+      .then(r=>{if(live)setRank(r.leaderboard.find(p=>p.username===username)?.rank||null);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[optedIn,username]);
+  return rank?<div className="dashboard-number">#{rank}<small> this week</small></div>:<p className="life-muted">{optedIn?'Ranking unavailable or outside the top 100.':'Participation is optional.'}</p>;
+}
+function LeaderboardPage(){
+  const [period,setPeriod]=useState('weekly'),[rows,setRows]=useState<Row[]>([]),[error,setError]=useState('');
+  useEffect(()=>{
+    let live=true;api<{leaderboard:Row[]}>('/api/life/public?period='+period).then(r=>{if(live){setRows(r.leaderboard);setError('');}}).catch(e=>{if(live)setError(errorMessage(e));});
+    return ()=>{live=false;};
+  },[period]);
+  return <section className="life-panel"><div className="life-section-head"><div><h2>Community rankings</h2><p>Opt-in scores from completed habits, focus sessions and goals.</p></div>
+    <select className="field-input compact" aria-label="Ranking period" value={period} onChange={e=>setPeriod(e.target.value)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="all">All time</option></select></div>
+    {error&&<p role="alert">{error}</p>}{rows.map(r=><div className="life-list-row" key={r.username}><span>#{r.rank} · {r.name}</span><span>Level {r.level} · {r.xp} XP</span></div>)}
+    {!rows.length&&!error&&<p className="life-muted">No participants have opted in yet.</p>}
+    <Link className="life-link" to="/app/settings">Manage participation</Link>
+  </section>;
+}
+function SettingsPage(){
+  const {data,save}=useLife(),{user}=useAuth(),toast=useToast();
+  const [backup,setBackup]=useState<'create'|'open'|null>(null);
+  const [timezone,setTimezone]=useState(data?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [widgets,setWidgets]=useState<string[]>(data?.preferences?data.preferences.widgets:[...widgetNames]);
+  const [reminders,setReminders]=useState(!!data?.preferences?.reminders_enabled),[routine,setRoutine]=useState(data?.preferences?.routine_time?.slice(0,5)||'');
+  const [optIn,setOptIn]=useState(!!data?.preferences?.leaderboard_opt_in),[art,setArt]=useState(data?.preferences?.artwork||'city');
+  useEffect(()=>{if(data?.timezone)setTimezone(data.timezone);},[data?.timezone]);
+  useEffect(()=>{const p=data?.preferences;setWidgets(p?p.widgets:[...widgetNames]);setReminders(!!p?.reminders_enabled);setRoutine(p?.routine_time?.slice(0,5)||'');setOptIn(!!p?.leaderboard_opt_in);setArt(p?.artwork||'city');},[data?.preferences]);
+  async function persist(){
+    try{await save(async()=>{if(timezone!==data?.timezone)await api('/api/life/timezone',{method:'PUT',body:{timezone}});await api('/api/life/preferences',{method:'PUT',body:{widgets,focus_minutes:data?.preferences?.focus_minutes||25,break_minutes:data?.preferences?.break_minutes||5,reminders_enabled:reminders,routine_time:routine||null,leaderboard_opt_in:optIn,artwork:art}});});}catch(e){toast.error(errorMessage(e));}
+  }
+  return <>
+    <section className="life-panel"><h2>Dashboard widgets</h2><p className="life-muted">Choose what appears on Today.</p>
+      <div className="life-actions">{widgetNames.map(w=><button key={w} className={'life-button '+(widgets.includes(w)?'':'secondary')} aria-pressed={widgets.includes(w)} onClick={()=>setWidgets(v=>v.includes(w)?v.filter(x=>x!==w):[...v,w])}>{w}</button>)}</div>
+    </section>
+    <section className="life-panel"><h2>Reminders</h2><p className="life-muted">Browser reminders run while THRIVE is open.</p>
+      <label className="life-check"><input type="checkbox" checked={reminders} onChange={async e=>{
+        if(e.target.checked){if(!('Notification' in window)){toast.error('Browser notifications are unavailable.');return;}
+          const permission=await Notification.requestPermission();if(permission!=='granted'){toast.error('Notification permission was not granted.');return;}}
+        setReminders(e.target.checked);
+      }}/> Enable notifications</label>
+      <label className="life-label">Daily routine time<input className="field-input compact" type="time" value={routine} onChange={e=>setRoutine(e.target.value)}/></label>
+      <label className="life-label">Timezone<input className="field-input" value={timezone} onChange={e=>setTimezone(e.target.value)} placeholder="Asia/Kolkata"/></label>
+      <button className="life-link" onClick={()=>setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)}>Use device timezone</button>
+    </section>
+    <section className="life-panel"><h2>Privacy & appearance</h2><label className="life-check"><input type="checkbox" checked={optIn} onChange={e=>setOptIn(e.target.checked)}/> Show my name, level and XP on the public leaderboard</label>
+      <label className="life-label">Dashboard artwork<select className="field-input compact" value={art} onChange={e=>setArt(e.target.value)}><option value="city">Monochrome city</option><option value="plain">Plain black</option></select></label>
+      <p className="life-muted">Monochrome dark appearance is active.</p>
+      <button className="life-button" onClick={()=>void persist()}>Save preferences</button>
+    </section>
+    <section className="life-panel"><h2>Export & backup</h2><p className="life-muted">Download your private records. Store backups securely.</p>
+      <div className="life-actions">{(['csv','pdf','json'] as const).map(format=><button key={format} className="life-button secondary" onClick={()=>void save(()=>downloadFromApi('/api/life/export/'+format,'thrive.'+format)).catch(e=>toast.error(errorMessage(e)))}><Download size={15}/> {format==='json'?'JSON export':format.toUpperCase()}</button>)}</div>
+      <div className="life-actions"><button className="life-button" onClick={()=>setBackup('create')}>Encrypted backup</button>
+        <button className="life-button secondary" onClick={()=>setBackup('open')}>Open backup locally</button></div>
+    </section>
+    {backup&&<BackupModal mode={backup} close={()=>setBackup(null)} save={save}/>}
+  </>;
+}
+
+function BackupModal({mode,close,save}:{mode:'create'|'open';close:()=>void;save:ReturnType<typeof useLife>['save']}){
+  const [password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[file,setFile]=useState<File|null>(null);
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+  async function submit(e:React.FormEvent){
+    e.preventDefault();setError('');
+    if(mode==='create'&&(password.length<12||password!==confirm)){setError('Use matching passwords of at least 12 characters.');return;}
+    if(mode==='open'&&!file){setError('Choose a THRIVE backup file.');return;}
+    setBusy(true);
+    try{
+      if(mode==='create')await save(()=>createBackup(password));
+      else await openBackup(file!,password);
+      close();
+    }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
+  }
+  return <Modal open onClose={close} title={mode==='create'?'Encrypted backup':'Open backup locally'} subtitle="Your password stays in this browser. Keep it safe.">
+    <form className="life-form" onSubmit={submit}>
+      {mode==='open'&&<label>Backup file<Input type="file" accept=".thrive" required onChange={e=>setFile(e.target.files?.[0]||null)}/></label>}
+      <label>Password<Input type="password" autoComplete="off" required minLength={mode==='create'?12:1} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      {mode==='create'&&<label>Confirm password<Input type="password" autoComplete="off" required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>}
+      {mode==='open'&&<p className="life-muted">Opens the file as a JSON download on this device. It does not change database records.</p>}
+      {error&&<p role="alert">{error}</p>}<div className="life-actions"><button className="life-button" disabled={busy} type="submit">{mode==='create'?'Download backup':'Recover JSON'}</button>
+        <button className="life-button secondary" type="button" onClick={close}>Cancel</button></div>
+    </form>
+  </Modal>;
+}

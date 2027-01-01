@@ -1,123 +1,69 @@
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
-import { PublicLayout } from './components/layout/PublicLayout';
-import { AppLayout } from './components/layout/AppLayout';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { LifeProvider } from './context/LifeContext';
+import { LifeShell } from './life/Shell';
 import { useAuth } from './context/AuthContext';
-import { HomePage } from './pages/public/Home';
-import { PublicLeaderboardPage } from './pages/public/PublicLeaderboard';
-import { PublicProfilePage } from './pages/public/PublicProfile';
-import { AboutPage, ContactPage, PrivacyPage, TermsPage } from './pages/public/LegalPages';
-import {
-  ForgotPasswordPage,
-  InvitePage,
-  LoginPage,
-  NotFoundPage,
-  RegisterPage,
-  ResetPasswordPage,
-  SuspendedPage,
-  UnauthorizedPage,
-} from './pages/auth/AuthPages';
-import { OverviewPage } from './pages/app/Overview';
-import { DashboardPage } from './pages/app/Dashboard';
-import { LeaderboardPage } from './pages/app/LeaderboardPage';
-import { ActivityPage } from './pages/app/Activity';
-import { FinancesPage } from './pages/app/Finances';
-import { TransactionsPage } from './pages/app/Transactions';
-import { TransactionDetailPage } from './pages/app/TransactionDetail';
-import { ProjectsPage } from './pages/app/Projects';
-import { ProjectDetailPage } from './pages/app/ProjectDetail';
-import { GoalsPage } from './pages/app/Goals';
-import { AchievementsPage } from './pages/app/Achievements';
-import { AnalyticsPage } from './pages/app/Analytics';
-import { CommunityPage, NotificationsPage, ProfilePage, SettingsPage } from './pages/app/CommunityPages';
-import { AdminPage } from './pages/app/Admin';
-import { EarningsPage, ExpensesPage } from './pages/app/FinancePages';
-import { TransactionNewPage } from './pages/app/TransactionNewPage';
+import { useRef } from 'react';
+import { scheduled, habitComplete } from './life/types';
+import { useLife } from './context/LifeContext';
+import { api } from './lib/api';
+import { localDay } from './life/types';
 
-function FullPageLoader() {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white text-black">
-        <Loader2 size={22} className="animate-spin" aria-hidden="true" />
-      </div>
-      <div className="text-center">
-        <p className="font-display text-[15px] font-bold tracking-[0.18em] text-[var(--text)]">THRIVE</p>
-        <p className="mt-1 text-[12px] text-[var(--muted)]">Checking your session...</p>
-      </div>
-    </div>
-  );
+const Workspace=lazy(()=>import('./life/Workspace').then(m=>({default:m.Workspace})));
+function AuthComplete(){
+  const {refresh}=useAuth();
+  useEffect(()=>{
+    if(window.opener){
+      window.opener.postMessage({type:'thrive-auth',error:new URLSearchParams(location.search).has('error')},location.origin);
+      window.close();
+    }else void refresh();
+  },[refresh]);
+  return <main className="life-auth-complete">Sign-in finished. <a href="/app/today">Return to THRIVE</a></main>;
 }
-
-function RequireAuth() {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-  if (loading) return <FullPageLoader />;
-  if (!user) {
-    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
-  }
-  if (user.status !== 'active') return <SuspendedPage />;
-  return <Outlet />;
+function Reminders(){
+  const {data}=useLife(),{user}=useAuth();
+  const sent=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!user||!data?.preferences?.reminders_enabled||!('Notification' in window)||Notification.permission!=='granted')return;
+    function check(){
+      const now=new Date();
+      let day=localDay(now),time=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+      try{
+        if(data?.timezone){
+          const parts=new Intl.DateTimeFormat('en-GB',{timeZone:data.timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
+          const part=(k:string)=>parts.find(p=>p.type===k)?.value||'';
+          day=part('year')+'-'+part('month')+'-'+part('day');time=part('hour')+':'+part('minute');
+        }
+      }catch{}
+      const notify=(id:string,title:string)=>{const key=day+':'+id;if(!sent.current.has(key)){
+        sent.current.add(key);
+        const fallback=()=>{try{new Notification('THRIVE',{body:title});}catch{}};
+        if('serviceWorker' in navigator)void navigator.serviceWorker.getRegistration()
+          .then(r=>r?r.showNotification('THRIVE',{body:title}):fallback()).catch(fallback);
+        else fallback();
+      }};
+      if(data?.preferences?.routine_time?.slice(0,5)===time)notify('routine','Time for your daily routine.');
+      for(const h of data?.habits||[])if(scheduled(h,day)&&!habitComplete(h,day)&&h.reminder_time?.slice(0,5)===time)notify(h.id,'Time for '+h.name+'.');
+    }
+    check();const timer=setInterval(check,30000);return ()=>clearInterval(timer);
+  },[user?.id,data]);
+  return null;
 }
-
-function RequireAdmin() {
-  const { user } = useAuth();
-  if (!user || (user.role !== 'owner' && user.role !== 'admin')) return <UnauthorizedPage />;
-  return <Outlet />;
-}
-
-export default function App() {
-  return (
+export default function App(){
+  useEffect(()=>{
+    if(import.meta.env.PROD&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
+  },[]);
+  return <LifeProvider>
+    <Reminders/>
     <Routes>
-      {/* Public site */}
-      <Route element={<PublicLayout />}>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/leaderboard" element={<PublicLeaderboardPage />} />
-        <Route path="/m/:username" element={<PublicProfilePage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route path="/contact" element={<ContactPage />} />
+      <Route path="/auth-complete" element={<AuthComplete/>}/>
+      <Route path="/" element={<Navigate to="/app/today" replace/>}/>
+      <Route path="/app" element={<LifeShell/>}>
+        <Route index element={<Navigate to="today" replace/>}/>
+        <Route path=":section" element={<Suspense fallback={<p className="life-muted">Loading workspace…</p>}><Workspace/></Suspense>}/>
+        <Route path="*" element={<Navigate to="/app/today" replace/>}/>
       </Route>
-
-      {/* Authentication and invitation-only onboarding */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/invite/:token" element={<InvitePage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-      <Route path="/unauthorized" element={<UnauthorizedPage />} />
-      <Route path="/suspended" element={<SuspendedPage />} />
-
-      {/* Private workspace */}
-      <Route element={<RequireAuth />}>
-        <Route path="/app" element={<AppLayout />}>
-          <Route index element={<Navigate to="/app/overview" replace />} />
-          <Route path="overview" element={<OverviewPage />} />
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="leaderboard" element={<LeaderboardPage />} />
-          <Route path="activity" element={<ActivityPage />} />
-          <Route path="finances" element={<FinancesPage />} />
-          <Route path="earnings" element={<EarningsPage />} />
-          <Route path="expenses" element={<ExpensesPage />} />
-          <Route path="transactions/new" element={<TransactionNewPage />} />
-          <Route path="transactions" element={<TransactionsPage />} />
-          <Route path="transactions/:id" element={<TransactionDetailPage />} />
-          <Route path="projects" element={<ProjectsPage />} />
-          <Route path="projects/:id" element={<ProjectDetailPage />} />
-          <Route path="goals" element={<GoalsPage />} />
-          <Route path="achievements" element={<AchievementsPage />} />
-          <Route path="analytics" element={<AnalyticsPage />} />
-          <Route path="community" element={<CommunityPage />} />
-          <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="profile" element={<ProfilePage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route element={<RequireAdmin />}>
-            <Route path="admin" element={<AdminPage />} />
-          </Route>
-        </Route>
-      </Route>
-
-      <Route path="*" element={<NotFoundPage />} />
+      <Route path="*" element={<Navigate to="/app/today" replace/>}/>
     </Routes>
-  );
+  </LifeProvider>;
 }

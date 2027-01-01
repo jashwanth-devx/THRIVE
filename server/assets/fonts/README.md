@@ -1,0 +1,1 @@
+Noto Sans and Noto Sans Devanagari are distributed under the SIL Open Font License 1.1. The unmodified regular TrueType fonts are included for PDF exports. See OFL.txt and https://github.com/notofonts for upstream attribution.

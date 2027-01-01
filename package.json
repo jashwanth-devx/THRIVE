@@ -1,9 +1,9 @@
 {
-  "name": "thrive-money-makers",
+  "name": "thrive",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "THRIVE — a proof-based earning and business competition platform.",
+  "description": "THRIVE",
   "scripts": {
     "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
     "dev:web": "vite --host 0.0.0.0 --port 5173",
@@ -11,7 +11,10 @@
     "build": "tsc --noEmit && vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test:api": "tsx server/tests/api.test.ts"
+    "test:api": "npm run test:calculations && npm run test:life",
+    "test:life": "node --test tests/life.integration.mjs",
+    "test:browser": "node tests/life.browser.mjs",
+    "test:calculations": "node --import tsx --test tests/life.calculations.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
@@ -21,15 +24,18 @@
     "lucide-react": "^0.511.0",
     "multer": "^2.0.1",
     "pdf-parse": "^1.1.1",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router-dom": "^6.30.0",
+    "react-router-dom": "^7.18.8",
     "recharts": "^2.15.3",
     "tesseract.js": "^6.0.1",
-    "zod": "^3.24.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@fontsource-variable/inter": "^5.2.5",
     "@fontsource-variable/plus-jakarta-sans": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
@@ -37,12 +43,14 @@
     "@types/express": "^4.17.25",
     "@types/multer": "^1.4.12",
     "@types/node": "^22.15.17",
+    "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
     "autoprefixer": "^10.4.21",
     "concurrently": "^9.1.2",
+    "playwright-core": "^1.66.1",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.4",

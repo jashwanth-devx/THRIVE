@@ -22,7 +22,7 @@ export const SUPABASE_URL_ENV = (process.env.SUPABASE_URL || '').replace(/\/$/, 
 export const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
 export const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 export const PORT = Number(process.env.PORT || (IS_PROD ? 3000 : 3001));
-export const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
+export const APP_URL = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 export const OCR_ENABLED = (process.env.OCR_ENABLED || 'true').toLowerCase() !== 'false';
 export const PROOF_MAX_FILE_MB = Number(process.env.PROOF_MAX_FILE_MB || 8);
 export const OCR_MAX_FILE_MB = Number(process.env.OCR_MAX_FILE_MB || 8);
@@ -33,13 +33,13 @@ export const RESET_MINUTES = 60;
 
 export const SEED = {
   ownerEmail: (process.env.OWNER_EMAIL || 'owner@thrive.local').toLowerCase(),
-  ownerPassword: process.env.OWNER_PASSWORD || 'ThriveOwner#2026',
+  ownerPassword: process.env.OWNER_PASSWORD || '',
   ownerName: process.env.OWNER_NAME || 'Aarav Mehta',
   memberEmail: (process.env.MEMBER_EMAIL || 'riya@thrive.local').toLowerCase(),
-  memberPassword: process.env.MEMBER_PASSWORD || 'ThriveMember#2026',
+  memberPassword: process.env.MEMBER_PASSWORD || '',
   memberName: process.env.MEMBER_NAME || 'Riya Kapoor',
   demoMemberEmail: (process.env.DEMO_MEMBER_EMAIL || 'kabir@thrive.local').toLowerCase(),
-  demoMemberPassword: process.env.DEMO_MEMBER_PASSWORD || 'ThriveMember#2026',
+  demoMemberPassword: process.env.DEMO_MEMBER_PASSWORD || '',
   demoMemberName: process.env.DEMO_MEMBER_NAME || 'Kabir Shah',
   // Demo seeding is off by default. Enable it only with SEED_DEMO_DATA=true for local tests.
   demoData: (process.env.SEED_DEMO_DATA || 'false').toLowerCase() === 'true',

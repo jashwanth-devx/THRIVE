@@ -3,37 +3,23 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP_URL, IS_PROD, NODE_ENV, PORT, ROOT_DIR } from './config';
+import { APP_URL, IS_PROD, NODE_ENV, PORT, ROOT_DIR, SEED } from './config';
 import { errorHandler, HttpError } from './lib/http';
-import { attachMember, logSecurity } from './lib/auth';
+import { attachMember } from './lib/auth';
 import { rateLimit } from './lib/rateLimit';
 import { seedDatabase } from './seed';
-import { finalizeDuePeriods } from './lib/finance';
 import { authRouter } from './routes/auth';
-import { publicRouter } from './routes/public';
-import { proofsRouter, transactionsRouter } from './routes/transactions';
-import {
-  achievementsRouter,
-  activitiesRouter,
-  communityRouter,
-  goalsRouter,
-  notificationsRouter,
-  projectsRouter,
-  searchRouter,
-  tasksRouter,
-} from './routes/workspace';
-import { insightsRouter } from './routes/insights';
-import { adminRouter } from './routes/admin';
-import { budgetsRouter, habitsRouter, recurringRouter } from './routes/planning';
+import { lifeRouter } from './routes/life';
+import { spotifyRouter } from './routes/spotify';
+
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 0));
 
 app.use(
   helmet({
-    // The app must be embeddable in the Freebuff preview panel. API responses are not frameable content.
-    frameguard: false,
+    frameguard: { action: 'sameorigin' },
     crossOriginEmbedderPolicy: false,
     contentSecurityPolicy: {
       useDefaults: true,
@@ -41,14 +27,14 @@ app.use(
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'blob:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://i.scdn.co', 'https://mosaic.scdn.co'],
         fontSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
-        frameSrc: ["'self'", 'blob:'],
+        frameSrc: ["'self'", 'blob:', 'https://open.spotify.com'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
-        frameAncestors: ["*"],
+        frameAncestors: ["'self'"],
         upgradeInsecureRequests: IS_PROD ? [] : null,
       },
     },
@@ -67,21 +53,11 @@ app.use('/api', (req, res, next) => {
     return;
   }
   const origin = req.headers.origin;
-  if (origin) {
-    let allowed = false;
-    try {
-      const originHost = new URL(origin).host;
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-      allowed = originHost === host || origin.replace(/\/$/, '') === APP_URL.replace(/\/$/, '');
-      if (!allowed && !IS_PROD) allowed = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    } catch {
-      allowed = false;
-    }
-    if (!allowed) {
-      logSecurity(req.member?.id, 'csrf_blocked', `Origin ${origin} did not match host ${req.headers.host}`, req.ip);
-      res.status(403).json({ error: 'Request origin is not allowed.', code: 'BAD_ORIGIN' });
-      return;
-    }
+  const allowed = !!origin && (origin === new URL(APP_URL).origin ||
+    (!IS_PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)));
+  if (!allowed) {
+    res.status(403).json({error:'Request origin is not allowed.',code:'BAD_ORIGIN'});
+    return;
   }
   // Broad write throttle in addition to the stricter auth limits.
   const limit = rateLimit(`write:${req.ip}`, 900, 60 * 1000);
@@ -103,24 +79,13 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'thrive-api', time: new Date().toISOString(), env: NODE_ENV });
 });
 
-app.use('/api/auth', authRouter);
-app.use('/api/public', publicRouter);
-app.use('/api/transactions', transactionsRouter);
-app.use('/api/proofs', proofsRouter);
-app.use('/api/projects', projectsRouter);
-app.use('/api/tasks', tasksRouter);
-app.use('/api/activities', activitiesRouter);
-app.use('/api/goals', goalsRouter);
-app.use('/api/habits', habitsRouter);
-app.use('/api/budgets', budgetsRouter);
-app.use('/api/recurring-expenses', recurringRouter);
-app.use('/api/achievements', achievementsRouter);
-app.use('/api/community', communityRouter);
-app.use('/api/notifications', notificationsRouter);
-app.use('/api/search', searchRouter);
-app.use('/api/admin', adminRouter);
-app.use('/api', insightsRouter);
-
+app.use('/api/auth', (req,res,next) => {
+  const allowed = new Set(['POST /login','POST /join','POST /logout','GET /me','GET /google','GET /google/callback','POST /change-password']);
+  if (!allowed.has(req.method+' '+req.path)) { res.status(404).json({error:'Route not found.'}); return; }
+  next();
+}, authRouter);
+app.use('/api/life', lifeRouter);
+app.use('/api/spotify', spotifyRouter);
 app.use('/api', (_req, _res, next) => {
   next(new HttpError(404, 'API route not found.', 'NOT_FOUND'));
 });
@@ -155,22 +120,14 @@ app.use(errorHandler);
 
 async function start() {
   console.log('[thrive] starting server');
-  await seedDatabase();
+  const { get } = await import('./db');
+  get('SELECT 1 AS ready');
+  if (IS_PROD && get<{count:number}>("SELECT count(*) AS count FROM profiles WHERE status='active' AND lower(email) LIKE '%.local'")?.count) {
+    throw new Error('Production launch blocked until active .local accounts are reviewed and secured.');
+  }
+  if (!IS_PROD && process.env.ENABLE_DEV_SEED === 'true') await seedDatabase();
   console.log('[thrive] database ready');
-  // Test suites can skip the startup archive sweep because their demo seed spans
-  // many weeks and each remote finalization is slow; normal servers keep it on.
-  if (process.env.SKIP_STARTUP_FINALIZE !== 'true') finalizeDuePeriods();
-  console.log('[thrive] leaderboard periods checked');
-  // Finalize ended competition periods even when nobody opens the leaderboard.
-  const timer = setInterval(() => {
-    try {
-      finalizeDuePeriods();
-    } catch (error) {
-      console.error('[leaderboard] periodic finalize failed', error);
-    }
-  }, 30 * 60 * 1000);
-  timer.unref();
-
+  // Legacy competitions remain in the database without scheduled mutation.
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[thrive] ${NODE_ENV} server listening on http://0.0.0.0:${PORT}`);
   });

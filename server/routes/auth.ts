@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { ensureLifeProfile } from '../lib/lifeIdentity';
+import { APP_URL, SUPABASE_URL_ENV, SUPABASE_PUBLISHABLE_KEY, IS_PROD } from '../config';
 import { Router } from 'express';
 import { all, get, getSettings, run, tx } from '../db';
 import { RESET_MINUTES, SEED } from '../config';
@@ -85,7 +87,7 @@ authRouter.post(
       res.setHeader('Retry-After', String(limit.retryAfterSec));
       throw new HttpError(429, 'Too many login attempts. Wait a few minutes and try again.', 'RATE_LIMITED');
     }
-    const profile = findProfileByEmail(body.email);
+    let profile = findProfileByEmail(body.email);
     let authUser: SupabaseAuthUser | null = null;
     try {
       authUser = await verifySupabasePassword(body.email, body.password);
@@ -93,6 +95,7 @@ authRouter.post(
       console.error('[auth] Supabase sign-in failed', error);
       throw new HttpError(503, 'Sign-in is temporarily unavailable. Please try again.', 'AUTH_UNAVAILABLE');
     }
+    if (!profile && authUser) profile = ensureLifeProfile(authUser);
     if (!profile || !authUser) {
       logSecurity(profile?.id, 'login_failed', `Invalid password for ${body.email}`, ip);
       throw new HttpError(401, 'Email or password is incorrect.', 'BAD_CREDENTIALS');
@@ -108,12 +111,6 @@ authRouter.post(
     if (profile.status !== 'active') {
       logSecurity(profile.id, 'login_blocked', `Account status is ${profile.status}`, ip);
       throw new HttpError(403, 'This account is suspended. Contact the community owner.', 'ACCOUNT_SUSPENDED');
-    }
-    if (profile.approval_status === 'pending') {
-      throw new HttpError(403, 'Your registration is waiting for administrator approval. Try again after you are approved.', 'ACCOUNT_PENDING');
-    }
-    if (profile.approval_status === 'rejected') {
-      throw new HttpError(403, 'Your registration was not approved. Contact the community owner for details.', 'ACCOUNT_REJECTED');
     }
     createSession(req, res, profile.id);
     ensurePrefs(profile.id);
@@ -615,3 +612,63 @@ void todayKey;
 void clearSessionCookie;
 void usernameSchema;
 void publicBaseUrl;
+
+// Open-access accounts are provisioned only after Supabase authenticates the identity.
+authRouter.post('/join', asyncRoute(async (req,res) => {
+  if (!rateLimit('join:'+ipOf(req),6,30*60*1000).allowed) throw new HttpError(429,'Please try again later.');
+  const body=parseBody(loginSchema.extend({password:passwordSchema}),req.body);
+  if (!SUPABASE_URL_ENV || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503,'Authentication is not configured.');
+  const signup=new URL(SUPABASE_URL_ENV+'/auth/v1/signup');
+  signup.searchParams.set('redirect_to',new URL('/app/today',APP_URL).toString());
+  const response=await fetch(signup,{
+    method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({email:body.email,password:body.password})
+  });
+  if (!response.ok) throw new HttpError(400,'Could not create the account. Check your email and password requirements.');
+  const result=await response.json() as {user?:SupabaseAuthUser;access_token?:string};
+  if(result.access_token&&result.user?.id&&result.user.email){
+    const profile=ensureLifeProfile(result.user);
+    if(profile.status!=='active')throw new HttpError(403,'This account is unavailable.');
+    createSession(req,res,profile.id);ensurePrefs(profile.id);
+    void fetch(SUPABASE_URL_ENV+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+result.access_token}}).catch(()=>{});
+    res.json({ok:true,authenticated:true});return;
+  }
+  res.json({ok:true,authenticated:false,message:'Account created. Check your email for a confirmation link, then sign in here to continue.'});
+}));
+
+authRouter.get('/google', asyncRoute(async (_req,res) => {
+  if (!SUPABASE_URL_ENV || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503,'Google sign-in is not configured.');
+  const verifier=crypto.randomBytes(48).toString('base64url'), state=crypto.randomBytes(24).toString('base64url');
+  const cookie={httpOnly:true,sameSite:'lax' as const,secure:IS_PROD && APP_URL.startsWith('https:'),maxAge:600000,path:'/api/auth/google'};
+  res.cookie('thrive_google_pkce',verifier+'.'+state,cookie);
+  const callback=new URL('/api/auth/google/callback',APP_URL);
+  callback.searchParams.set('state',state);
+  const url=new URL(SUPABASE_URL_ENV+'/auth/v1/authorize');
+  url.searchParams.set('provider','google');
+  url.searchParams.set('redirect_to',callback.toString());
+  url.searchParams.set('code_challenge',crypto.createHash('sha256').update(verifier).digest('base64url'));
+  url.searchParams.set('code_challenge_method','s256');
+  res.redirect(url.toString());
+}));
+authRouter.get('/google/callback', asyncRoute(async (req,res) => {
+  const stored=String(req.cookies?.thrive_google_pkce || '').split('.');
+  res.clearCookie('thrive_google_pkce',{path:'/api/auth/google'});
+  const state=String(req.query.state || ''), code=String(req.query.code || '');
+  const failed=()=>res.redirect('/auth-complete?error=1');
+  if (!stored[0] || !stored[1] || !/^[A-Za-z0-9_-]+$/.test(state) || state.length!==stored[1].length ||
+      !crypto.timingSafeEqual(Buffer.from(state),Buffer.from(stored[1])) || !code) { failed(); return; }
+  try {
+    const response=await fetch(SUPABASE_URL_ENV+'/auth/v1/token?grant_type=pkce',{
+      method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({auth_code:code,code_verifier:stored[0]})
+    });
+    if (!response.ok) { failed(); return; }
+    const data=await response.json() as {user?:SupabaseAuthUser;access_token?:string};
+    if (!data.user?.id || !data.user.email) { failed(); return; }
+    const profile=ensureLifeProfile(data.user);
+    if (profile.status!=='active') { failed(); return; }
+    createSession(req,res,profile.id);
+    if (data.access_token) void fetch(SUPABASE_URL_ENV+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+data.access_token}}).catch(()=>{});
+    res.redirect('/auth-complete');
+  } catch { failed(); }
+}));

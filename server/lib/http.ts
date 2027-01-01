@@ -1,5 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { ZodError, type ZodTypeAny } from 'zod';
+import { ZodError } from 'zod';
+import { ZodError as ZodErrorV3 } from 'zod/v3';
 
 export class HttpError extends Error {
   status: number;
@@ -19,11 +20,11 @@ export function asyncRoute(fn: (req: Request, res: Response, next: NextFunction)
   };
 }
 
-export function parseBody<T extends ZodTypeAny>(schema: T, data: unknown): ReturnType<T['parse']> {
+export function parseBody<T>(schema: {parse: (data: unknown) => T}, data: unknown): T {
   try {
     return schema.parse(data);
   } catch (error) {
-    if (error instanceof ZodError) {
+    if (error instanceof ZodError || error instanceof ZodErrorV3) {
       const fields: Record<string, string> = {};
       for (const issue of error.issues) {
         const key = issue.path.join('.') || 'form';

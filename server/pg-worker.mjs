@@ -15,6 +15,7 @@ const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_
 
 // Return numbers as JavaScript numbers and timestamps as ISO strings, matching
 // the shapes the existing route code already expects.
+pg.types.setTypeParser(1082, (v) => v); // date keys stay in the database calendar
 pg.types.setTypeParser(20, (v) => Number.parseInt(v, 10)); // int8 / COUNT(*)
 pg.types.setTypeParser(1700, (v) => Number.parseFloat(v)); // numeric
 pg.types.setTypeParser(1184, (v) => new Date(v).toISOString()); // timestamptz
@@ -33,14 +34,27 @@ function sslConfig() {
   } catch {
     // fall through to ssl
   }
-  return { rejectUnauthorized: false };
+  return { rejectUnauthorized: true, ...(process.env.SUPABASE_DB_CA ? { ca: process.env.SUPABASE_DB_CA } : {}) };
+}
+
+function secureConnectionString() {
+  try {
+    const url = new URL(connectionString);
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return connectionString;
+    // pg parses SSL URL parameters after the explicit ssl option. Keep TLS verification
+    // controlled here even when a copied pooler URL includes sslmode=require.
+    for (const key of ['ssl','sslmode','sslcert','sslkey','sslrootcert','uselibpqcompat']) url.searchParams.delete(key);
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
 }
 
 async function connect() {
   if (client) return client;
   if (!connectionString) throw new Error('Missing SUPABASE_DB_URL. Save it in project secrets.');
   const next = new pg.Client({
-    connectionString,
+    connectionString: secureConnectionString(),
     ssl: sslConfig(),
     ...(schema ? { options: `-c search_path=${schema},public` } : {}),
     keepAlive: true,
