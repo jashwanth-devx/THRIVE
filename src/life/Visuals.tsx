@@ -2,22 +2,6 @@ import { useId } from 'react';
 import { BookOpen, Footprints, Moon, Activity, Flower2, CircleCheck, SlidersHorizontal } from 'lucide-react';
 import { clampProgress, type HabitKind } from '../shared/life';
 
-export function CityArtwork(){
-  return <svg className="city-art" viewBox="0 0 650 270" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <defs>
-      <pattern id="city-hatch" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5L5 0" stroke="#aaa" strokeWidth=".55" opacity=".45"/></pattern>
-      <pattern id="city-windows" width="9" height="11" patternUnits="userSpaceOnUse"><path d="M2 2h3v5H2z" fill="#858585" opacity=".52"/></pattern>
-    </defs>
-    <circle cx="456" cy="75" r="49" fill="#b9b9b9" opacity=".25"/>
-    <g stroke="#858585" strokeWidth="1" fill="#161616">
-      <path d="M0 220L40 188 74 200 103 171 145 190 185 151 233 175 265 145 304 163 352 122 395 153 434 131 469 152 512 113 558 145 600 128 650 148V270H0Z"/>
-      <path d="M0 240h55v-45h22v-24h18v69h18v-56h31v-35h13v-15h7v16h12v90h15v-71h22v-13h22v84h15v-62h24v-39h21v-29h8v29h17v101h16v-81h27v-48h28v-24h10v24h21v129h16v-65h18v-43h27v-33h8v33h25v108h17v-93h31v-36h12v-23h6v23h20v129h14v-76h22v-30h28v106h25v-56h35v106H0Z" fill="url(#city-windows)"/>
-      <path d="M0 250h34v-38h36v-13h12v51h22v-32h23v-40h21v-18h9v18h18v72h18v-43h26v-29h31v72h21v-57h21v-44h22v-25h9v25h24v101h20v-47h27v-56h25v-21h16v21h25v103h21v-72h28v-54h17v-19h9v19h21v126h28v-60h27v-31h27v91h30v40H0Z" fill="#111"/>
-      <path d="M0 260L650 227V270H0Z" fill="url(#city-hatch)"/>
-    </g>
-    <g stroke="#c0c0c0" opacity=".32" fill="none"><path d="M322 270L650 239M397 270l253-23M490 270l160-14M541 270l109-9"/><path d="M345 205v-47m8 42v-40m7 37v-35m105 39v-39m9 37v-42m9 36v-36"/></g>
-  </svg>;
-}
 export function WaterBottle({amount,target}:{amount:number;target:number}){
   const id=useId().replace(/:/g,''), pct=clampProgress(amount,target);
   const y=166-(pct/100)*138;

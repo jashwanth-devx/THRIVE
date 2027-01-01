@@ -8,6 +8,7 @@ export type Row = Record<string, any>;
 export interface LifeData {
   today: string; timezone?:string; stats?: {xp:number}; habits: Row[]; measurements: Row[]; journal: Row[]; focus: Row[];
   goals: Row[]; money: Row[]; savings: Row[]; savingsEvents: Row[]; budgets: Row[]; legacyMoney: Row[]; preferences: Row | null;
+  profileDetails: Row|null; badges: Row[]; restores: Row[]; annualGoals: Row[]; meals: Row[];
 }
 type Action = () => Promise<void>;
 interface LifeContextValue {

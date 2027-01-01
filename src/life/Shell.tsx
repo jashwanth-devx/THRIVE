@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CalendarDays, BookOpen, CircleCheck, Clock3, NotebookPen, Dumbbell, Wallet, Music2, Trophy, Sun, Target, ChartNoAxesCombined, Medal, Settings, Menu, LogOut, UserRound, X, ListChecks } from 'lucide-react';
+import { CalendarDays, Droplets, CircleCheck, Clock3, NotebookPen, Dumbbell, Wallet, Trophy, Sun, Target, ChartNoAxesCombined, Medal, Settings, Menu, LogOut, UserRound, X, ListChecks } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLife } from '../context/LifeContext';
 import { Logo } from '../components/Logo';
-import { FloatingSpotify } from './Music';
+import { GrowthOnboarding } from './GrowthPages';
 const nav=[
   ['today','Today',Sun],['week','Week',CalendarDays],['goals','Goals',Target],['habits','Habits',CircleCheck],
-  ['focus','Focus',Clock3],['journal','Journal',NotebookPen],['body','Body',Dumbbell],['reading','Reading',BookOpen],
-  ['money','Money',Wallet],['music','Music',Music2],['leaderboard','Leaderboard',Trophy],
+  ['focus','Focus',Clock3],['journal','Journal',NotebookPen],['body','Body',Dumbbell],['water','Water',Droplets],
+  ['money','Money',Wallet],['leaderboard','Leaderboard',Trophy],
 ] as const;
-const extra=[['calendar','Calendar',CalendarDays],['analytics','Analytics',ChartNoAxesCombined],['achievements','Achievements',Medal],['settings','Settings',Settings]] as const;
+const extra=[['profile','Profile',UserRound],['calendar','Calendar',CalendarDays],['analytics','Analytics',ChartNoAxesCombined],['achievements','Achievements',Medal],['settings','Settings',Settings]] as const;
 export const pageNames=Object.fromEntries([...nav,...extra].map(([k,v])=>[k,v]));
 export function LifeShell(){
   const {user,logout}=useAuth(),{signIn}=useLife(),[menu,setMenu]=useState(false),location=useLocation();
@@ -40,6 +40,6 @@ export function LifeShell(){
       <Outlet/>
       <footer className="life-footer"><ListChecks size={14}/> THRIVE · Build. Earn. Grow. Repeat.</footer>
     </main>
-    <FloatingSpotify/>
+    <GrowthOnboarding/>
   </div>;
 }

@@ -1,21 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Activity, ArrowDownLeft, ArrowUpRight, BookOpen, CalendarDays, Check, Clock3, Droplets, Download, Dumbbell, Flame, Heart, Lock, Medal, Pencil, Plus, Settings2, Target, Trash2, Trophy, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLife, type Row } from '../context/LifeContext';
 import { useToast } from '../context/ToastContext';
 import { api, downloadFromApi, errorMessage } from '../lib/api';
 import { clampProgress, shiftDay, streaks, widgetNames, weekStart, measuredStreaks } from '../shared/life';
-import { CityArtwork, HabitVisual, Progress, WaterBottle } from './Visuals';
+import { HabitVisual, Progress, WaterBottle } from './Visuals';
+import { AmbientToggle, BloomFlower, FocusScene, ZenScene } from './Cinematic';
+import { AnnualGoal, BodyPlanner, JournalPage, ProfilePage, RestorePanel } from './GrowthPages';
 import { LifeForm, type FormRequest } from './Forms';
 import { greeting, habitAmount, habitProgress, habitComplete, habitSummary, localDay, moneyRows, moneyText, moneyTotals, scheduled, habitDueOn, habitCompletedOn } from './types';
-import { MusicPage } from './Music';
 import { Modal, Input } from '../components/ui';
 import { createBackup, openBackup } from './backup';
 import { AnimatedMoney, TrendChart, balanceSeries, savingsSeries } from './Trends';
 
 export function Workspace(){
   const {section='today'}=useParams(),{data,loading,error,reload,save,signIn}=useLife(),{user}=useAuth(),toast=useToast();
+  const [searchParams]=useSearchParams();
   const [form,setForm]=useState<FormRequest|null>(null),[currency,setCurrency]=useState<'INR'|'USD'>('INR');
   const today=data?.today||localDay();
   useEffect(()=>setForm(null),[section]);
@@ -24,7 +26,7 @@ export function Workspace(){
     try{await save(async()=>{await api(path,{method,body});});}catch(e){toast.error(errorMessage(e));}
   }
   function quick(h:Row,amount:number){
-    void action('/api/life/habits/'+h.id+'/log','POST',{day:today,amount,detail:''});
+    void action('/api/life/habits/'+h.id+'/log','POST',{day:today,amount,detail:'',requestId:crypto.randomUUID()});
   }
   function archive(kind:string,id:string){
     if(window.confirm('Archive this record? Its history will be retained.'))void action('/api/life/'+kind+'/'+id,'DELETE');
@@ -66,16 +68,16 @@ export function Workspace(){
   let content:React.ReactNode;
   if(section==='today'){
     content=<>
-      <section className="life-hero">{data?.preferences?.artwork!=='plain'&&<CityArtwork/>}<div className="hero-copy">
+      <section className="life-hero">{data?.preferences?.artwork!=='plain'&&<ZenScene/>}<div className="hero-copy">
         <span className="life-eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</span>
         <h2>{greeting()}{user?', '+user.displayName.split(' ')[0]:''}.</h2>
-        <p>Build a little momentum today.</p>
-        <div className="life-actions"><Add kind="habits" label="Add a habit"/><Link className="life-button secondary" to="/app/week">View your week</Link></div>
+        <p>Build a little momentum today.</p><YearCountdown/>
+        <div className="life-actions"><Add kind="habits" label="Add a habit"/><Link className="life-button secondary" to="/app/week">View your week</Link><AmbientToggle/></div>
       </div></section>
       <div className="life-dashboard-grid">
         {show('habits')&&<section className="life-panel dashboard-habits"><Heading title="Daily habits" sub="Your scheduled routine"/>
           <div className="completion-overview"><div><div className="dashboard-number">{summary?summary.done:0}<small> / {summary?.due.length||0} complete</small></div>
-          <p className="life-muted">Daily completion</p></div><WaterBottle amount={summary?.done||0} target={summary?.due.length||0}/></div>
+          <p className="life-muted">Daily completion</p></div><BloomFlower progress={summary?.percent||0}/></div>
           <Progress value={summary?.percent||0}/>
           {summary?.due.length?<div className="life-list">{summary.due.map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><Link to="/app/habits">{clampProgress(habitProgress(h,today),Number(h.target_amount))}%</Link></div>)}</div>
             :<Empty>Start a habit to track your daily progress.</Empty>}
@@ -90,7 +92,7 @@ export function Workspace(){
           <Link className="life-link" to="/app/body">Open body</Link></section>}
         {show('reading')&&<section className="life-panel"><Heading title="Reading" sub="Pages and time"/>
           <div className="dashboard-number">{(data?.habits||[]).filter(h=>h.kind==='reading').reduce((n,h)=>n+habitAmount(h,today),0)}<small> logged today</small></div>
-          <Link className="life-link" to="/app/reading">Open reading</Link></section>}
+          <Link className="life-link" to="/app/habits?kind=reading">View reading habits</Link></section>}
         {show('focus')&&<section className="life-panel"><Heading title="Focus" sub="Completed sessions"/>
           <div className="dashboard-number">{focusToday}<small> min today</small></div><Link className="life-link" to="/app/focus">Start a session</Link></section>}
         {show('money')&&<section className="life-panel"><Heading title="Money" sub={'Private balance · '+currency}/>
@@ -107,16 +109,16 @@ export function Workspace(){
           <WeekStrip today={today} data={data}/><p className="life-small"><Flame size={15}/> {summary?.streak.current||0} day streak · {summary?.xp||0} XP · Level {summary?.level||1}</p>
           <Link className="life-link" to="/app/achievements">View achievements</Link></section>}
         {show('leaderboard')&&<section className="life-panel"><Heading title="Leaderboard" sub="Opt-in community ranking"/><DashboardRank optedIn={!!data?.preferences?.leaderboard_opt_in} username={user?.username}/><Link className="life-link" to="/app/leaderboard">Explore rankings</Link></section>}
-        {show('music')&&<section className="life-panel"><Heading title="Music" sub="Sound for your routine"/><Link className="life-link" to="/app/music">Browse Spotify collections</Link></section>}
       </div>
+      <HabitActivityGraph data={data} today={today}/>
       <div className="life-actions"><Link className="life-link" to="/app/settings"><Settings2 size={15}/> Customize dashboard</Link></div>
     </>;
-  }else if(['habits','body','reading'].includes(section)){
-    const filtered=(data?.habits||[]).filter(h=>section==='habits'||(section==='reading'?h.kind==='reading':['water','exercise','sleep','meditation','walking'].includes(h.kind)));
-    content=<><Heading title={section==='habits'?'Habit studio':section==='body'?'Health & wellness':'Reading room'} sub="Log real progress and review your history."><Add kind="habits" label="Add habit"/></Heading>
+  }else if(['habits','body'].includes(section)){
+    const filtered=(data?.habits||[]).filter(h=>section==='habits'?(!searchParams.get('kind')||h.kind===searchParams.get('kind')):(['water','exercise','sleep','meditation','walking'].includes(h.kind)));
+    content=<><Heading title={section==='habits'?'Habit studio':'Health & wellness'} sub="Log real progress and review your history."><Add kind="habits" label="Add habit"/></Heading>
       {filtered.length?<div className="life-grid">{filtered.map(h=><HabitCard key={h.id} h={h}/>)}</div>:<Empty>No habits yet. Add one using a template or your own target.</Empty>}
       <section className="life-panel"><Heading title="Habit heatmap" sub="Completed habits by day over the last 12 weeks"/><Heatmap data={data} today={today}/></section>
-      {section==='body'&&<BodyInsights data={data} today={today} Heading={Heading}/>}
+      {section==='body'&&<><BodyInsights data={data} today={today} Heading={Heading}/><BodyPlanner/></>}
       <section className="life-panel"><Heading title="Measurement history"/>
         {(data?.measurements||[]).filter(l=>filtered.some(h=>h.id===l.habit_id)).slice().reverse().slice(0,40).map(l=><div className="life-list-row" key={l.id}>
           <span>{filtered.find(h=>h.id===l.habit_id)?.name} · {l.day}</span><span>{l.amount} {filtered.find(h=>h.id===l.habit_id)?.measurement_unit}{l.detail?' · '+l.detail:''}</span>
@@ -125,27 +127,30 @@ export function Workspace(){
         {!data?.measurements.length&&<Empty>No measurements logged yet.</Empty>}
       </section>
     </>;
-  }else if(section==='money'){
+  }else if(section==='water')content=<WaterPage data={data} open={open}/>;
+  else if(section==='profile')content=<ProfilePage/>;
+  else if(section==='journal')content=<JournalPage/>;
+  else if(section==='money'){
     content=<MoneyPage {...{data,today,rows,currency,setCurrency,open,archive,Heading,Empty,Add}}/>;
-  }else if(section==='journal'||section==='goals'){
-    const kind=section==='journal'?'journal':'goals', list=data?.[kind]||[];
-    content=<><Heading title={kind==='journal'?'Private reflections':'Personal goals'} sub={kind==='journal'?'Your journal is visible only to you.':'Set weekly and monthly targets.'}><Add kind={kind} label={kind==='journal'?'Write entry':'Add goal'}/></Heading>
+  }else if(section==='goals'){
+    const kind:'goals'='goals', list=data?.[kind]||[];
+    content=<><Heading title={'Personal goals'} sub={'Set weekly and monthly targets.'}><Add kind={kind} label={'Add goal'}/></Heading>
       {list.length?<div className="life-grid">{list.map(r=>{
         const linked=data?.habits.find(h=>h.id===r.habit_id);
         const progress=Number(r.progress);
-        return <article className="life-panel" key={r.id}><span className="life-eyebrow">{kind==='journal'?r.day:r.period}</span>
-          <h3>{kind==='journal'?'Daily entry':r.title}</h3>
-          {kind==='journal'?<div className="journal-text">{[r.reflection,r.gratitude,r.notes].filter(Boolean).join('\n\n')}</div>
-          :<><p className="life-muted">{progress} / {r.target}{linked?' · linked habit':''}</p><Progress value={clampProgress(progress,r.target)}/></>}
+        return <article className="life-panel" key={r.id}><span className="life-eyebrow">{r.period}</span>
+          <h3>{r.title}</h3>
+          {<><p className="life-muted">{progress} / {r.target}{linked?' · linked habit':''}</p><Progress value={clampProgress(progress,r.target)}/></>}
           <div className="life-actions"><button className="life-button secondary" onClick={()=>open(kind,r)}><Pencil size={14}/> Edit</button>
             <button className="life-icon" aria-label="Archive entry" onClick={()=>archive(kind,r.id)}><Trash2 size={15}/></button></div>
         </article>;
-      })}</div>:<Empty>{kind==='journal'?'No journal entries yet.':'No goals yet.'}</Empty>}</>;
+      })}</div>:<Empty>{'No goals yet.'}</Empty>}</>;
   }else if(section==='focus')content=<FocusPage open={open} data={data} Heading={Heading}/>;
   else if(section==='week'||section==='calendar')content=<CalendarPage data={data} today={today} month={section==='calendar'} Heading={Heading}/>;
   else if(section==='analytics'||section==='achievements')content=<AnalyticsPage data={data} today={today} achievements={section==='achievements'} Heading={Heading}/>;
   else if(section==='leaderboard')content=<LeaderboardPage/>;
-  else if(section==='music')content=<MusicPage/>;
+  else if(section==='reading')content=<Navigate to="/app/habits?kind=reading" replace/>;
+  else if(section==='music')content=<Navigate to="/app/today" replace/>;
   else if(section==='settings')content=<SettingsPage/>;
   else content=<Empty>Page not found. <Link to="/app/today">Return to Today</Link></Empty>;
   return <>
@@ -211,6 +216,7 @@ function MoneyPage({data,today,rows,currency,setCurrency,open,archive,Heading,Em
   return <>
     <Heading title="Money overview" sub="Private finances · totals shown in the selected currency"><Add kind="money" label="Add transaction"/></Heading>
     <div className="life-actions"><select className="field-input compact" aria-label="Display currency" value={currency} onChange={e=>setCurrency(e.target.value as 'INR'|'USD')}><option>INR</option><option>USD</option></select></div>
+    <AnnualGoal/>
     <div className="life-grid">{[['Balance',total.balance,Wallet],['Income',total.income,ArrowDownLeft],['Expenses',total.expense,ArrowUpRight]].map(([label,value,Icon]:any)=><div className="life-panel" key={label}>
       <div className="life-small"><Icon size={17}/> {label}</div><div className="dashboard-number"><AnimatedMoney value={value} currency={currency}/></div>
     </div>)}</div>
@@ -253,7 +259,7 @@ function MoneyPage({data,today,rows,currency,setCurrency,open,archive,Heading,Em
   </>;
 }
 function FocusPage({open,data,Heading}:{open:Open;data:Data;Heading:Head}){
-  const {save}=useLife(),toast=useToast();
+  const {save}=useLife(),toast=useToast(),{user}=useAuth();
   const [savedTimer]=useState(()=>{
     try{
       const v=JSON.parse(sessionStorage.getItem('thrive-focus-timer')||'null');
@@ -265,6 +271,9 @@ function FocusPage({open,data,Heading}:{open:Open;data:Data;Heading:Head}){
   });
   const [focus,setFocus]=useState(savedTimer?.focus||Number(data?.preferences?.focus_minutes||25)),[rest,setRest]=useState(savedTimer?.rest||Number(data?.preferences?.break_minutes||5));
   const [mode,setMode]=useState<'focus'|'break'>(savedTimer?.mode||'focus'),[remaining,setRemaining]=useState(savedTimer?.remaining??focus*60),[end,setEnd]=useState<number|null>(savedTimer?.end||null),[finished,setFinished]=useState(!!savedTimer?.finished);
+  const [session,setSession]=useState(()=>{try{return sessionStorage.getItem('thrive-focus-session')||'';}catch{return '';}});
+  const [busy,setBusy]=useState(false);
+  function sessionId(value:string){setSession(value);try{if(value)sessionStorage.setItem('thrive-focus-session',value);else sessionStorage.removeItem('thrive-focus-session');}catch{}}
   useEffect(()=>{
     try{sessionStorage.setItem('thrive-focus-timer',JSON.stringify({focus,rest,mode,remaining,end,finished}));}catch{}
   },[focus,rest,mode,remaining,end,finished]);
@@ -273,26 +282,49 @@ function FocusPage({open,data,Heading}:{open:Open;data:Data;Heading:Head}){
     const tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));setRemaining(n);if(!n){setEnd(null);setFinished(true);}};
     tick();const timer=setInterval(tick,250);return ()=>clearInterval(timer);
   },[end]);
-  function reset(m=mode){setEnd(null);setMode(m);setRemaining((m==='focus'?focus:rest)*60);setFinished(false);}
+  function reset(m=mode){
+    if(session&&user)void api('/api/life/focus-session/'+session+'/cancel',{body:{}}).catch(()=>{});
+    sessionId('');setEnd(null);setMode(m);setRemaining((m==='focus'?focus:rest)*60);setFinished(false);
+  }
+  async function toggle(){
+    setBusy(true);
+    try{
+      if(mode==='focus'&&user){
+        if(session)await api('/api/life/focus-session/'+session+'/'+(end?'pause':'resume'),{body:{}});
+        else {
+          const r=await api<{id:string}>('/api/life/focus-session/start',{body:{minutes:focus}});
+          sessionId(r.id);setRemaining(focus*60);
+          setEnd(Date.now()+focus*60000);return;
+        }
+      }
+      setEnd(end?null:Date.now()+remaining*1000);
+    }catch(e){toast.error(errorMessage(e));}finally{setBusy(false);}
+  }
   async function durations(){
     try{await save(async()=>{const p=data?.preferences;await api('/api/life/preferences',{method:'PUT',body:{widgets:p?.widgets||[...widgetNames],focus_minutes:focus,break_minutes:rest,reminders_enabled:!!p?.reminders_enabled,routine_time:p?.routine_time?.slice(0,5)||null,leaderboard_opt_in:!!p?.leaderboard_opt_in,artwork:p?.artwork||'city'}});});}
     catch(e){toast.error(errorMessage(e));}
   }
   async function record(){
-    try{await save(async()=>{await api('/api/life/focus',{body:{day:data?.today||localDay(),minutes:focus,label:'Pomodoro'}});});reset();}catch(e){toast.error(errorMessage(e));}
+    setBusy(true);
+    try{
+      if(session&&user){
+        await save(async()=>{await api('/api/life/focus-session/'+session+'/finish',{body:{}});});
+        sessionId('');setEnd(null);setRemaining(focus*60);setFinished(false);
+      }else {toast.info('Guest timers cannot earn verified focus XP. Sign in and start a new session to earn it.');reset();}
+    }catch(e){toast.error(errorMessage(e));}finally{setBusy(false);}
   }
   return <>
-    <section className="life-panel focus-panel"><Heading title="Focus timer" sub="A quiet interval for one task."/>
+    <section className="life-panel focus-panel"><Heading title="Focus timer" sub="A quiet interval for one task."/><FocusScene/>
       <div className="life-actions">{(['focus','break'] as const).map(m=><button key={m} className={'life-button '+(mode===m?'':'secondary')} onClick={()=>reset(m)}>{m}</button>)}</div>
       <div className="timer-face" style={{'--timer':Math.max(0,Math.min(100,remaining/((mode==='focus'?focus:rest)*60)*100))+'%'} as React.CSSProperties}>
         <span>{String(Math.floor(remaining/60)).padStart(2,'0')}:{String(remaining%60).padStart(2,'0')}</span>
       </div>
-      <div className="life-actions"><button className="life-button" onClick={()=>end?setEnd(null):setEnd(Date.now()+remaining*1000)} disabled={finished}>{end?'Pause':'Start'}</button>
+      <div className="life-actions"><button className="life-button" onClick={()=>void toggle()} disabled={finished||busy}>{end?'Pause':'Start'}</button>
       <button className="life-button secondary" onClick={()=>reset()}>Reset</button></div>
-      {finished&&mode==='focus'&&<button className="life-button" onClick={()=>void record()}>Save completed session</button>}
+      {finished&&mode==='focus'&&<button className="life-button" disabled={busy} onClick={()=>void record()}>Save completed session</button>}
       {finished&&mode==='break'&&<button className="life-button" onClick={()=>reset('focus')}>Start next focus</button>}
       <div className="life-actions">{[['Focus',focus,setFocus],['Break',rest,setRest]].map(([label,value,set]:any)=><label key={label} className="life-label">{label} minutes
-        <input type="number" min="1" max={label==='Focus'?180:60} value={value} className="field-input compact" onChange={e=>{const n=Number(e.target.value);if(n>=1&&n<=(label==='Focus'?180:60)){set(n);setEnd(null);setFinished(false);setRemaining((label==='Focus'?n:focus)*60);}}}/>
+        <input type="number" disabled={!!session} min="1" max={label==='Focus'?180:60} value={value} className="field-input compact" onChange={e=>{const n=Number(e.target.value);if(n>=1&&n<=(label==='Focus'?180:60)){set(n);setEnd(null);setFinished(false);setRemaining((label==='Focus'?n:focus)*60);}}}/>
       </label>)}<button className="life-button secondary" onClick={()=>void durations()}>Save durations</button></div>
     </section>
     <section className="life-panel"><Heading title="Session history" sub={String((data?.focus||[]).filter(f=>f.day===(data?.today||localDay())).reduce((n,f)=>n+Number(f.minutes),0))+' minutes today'}/>
@@ -337,8 +369,11 @@ function AnalyticsPage({data,today,achievements,Heading}:{data:Data;today:string
   });
   const totalDone=series.reduce((n,x)=>n+x.done,0),totalDue=series.reduce((n,x)=>n+x.due,0);
   if(achievements){
-    const badges=[['First habit',(data?.habits||[]).some(h=>Object.keys(h.amounts||{}).some(d=>habitComplete(h,d)))],['Seven-day streak',(summary?.streak.best||0)>=7],['Daily finish',series.some(s=>s.due>0&&s.done===s.due)],['Weekly goal',(data?.goals||[]).some(g=>g.period==='weekly'&&g.progress>=g.target)],['Monthly consistency',(summary?.streak.best||0)>=30],['100 XP',(summary?.xp||0)>=100]];
-    return <><Heading title="Achievements" sub="Milestones earned from your recorded activity."/><div className="life-grid">{badges.map(([name,earned])=><div className="life-panel" key={String(name)}><Medal size={28}/><h3>{name}</h3><p className="life-muted">{earned?'Unlocked':'In progress'}</p></div>)}</div></>;
+    return <><Heading title="Achievements" sub="Earned milestones from your recorded activity."/>
+      <div className="life-grid">{(data?.badges||[]).map(b=><div className="life-panel" key={b.code}><Medal size={28}/><h3>{b.title}</h3>
+        <p className="life-muted">Earned {String(b.earned_at).slice(0,10)} · {b.showcase_allowed?'Eligible for showcase':'Private'}</p></div>)}</div>
+      {!data?.badges?.length&&<p className="life-muted">Your earned achievements will appear here.</p>}
+      <Link className="life-link" to="/app/profile">Manage your showcase</Link></>;
   }
   const financial=moneyTotals(moneyRows(data||{money:[],legacyMoney:[]} as any).filter(r=>r.day>=days[0]&&r.day<=today),currency);
   const records=(data?.habits||[]).map(h=>({name:h.name,id:h.id,unit:h.target_period==='weekly'?'weeks':'days',...measuredStreaks(h.amounts||{},Number(h.target_amount),h.target_period==='weekly',today)})).filter(r=>r.best>0).sort((a,b)=>b.best-a.best);
@@ -367,6 +402,7 @@ function AnalyticsPage({data,today,achievements,Heading}:{data:Data;today:string
     </section>
     <section className="life-panel"><Heading title="Financial summary" sub={currency+' entries only'}><select className="field-input compact" aria-label="Report currency" value={currency} onChange={e=>setCurrency(e.target.value as 'INR'|'USD')}><option>INR</option><option>USD</option></select></Heading><div className="life-list-row"><span>Income</span><strong>{moneyText(financial.income,currency)}</strong></div>
       <div className="life-list-row"><span>Expenses</span><strong>{moneyText(financial.expense,currency)}</strong></div><div className="life-list-row"><span>Net balance</span><strong>{moneyText(financial.balance,currency)}</strong></div></section>
+    <RestorePanel/>
     <section className="life-panel"><Heading title="Personal records" sub="Longest recorded streak by habit"/>
       {records.map(r=><div key={r.id} className="life-list-row"><span>{r.name}</span><strong>{r.best} {r.unit}</strong></div>)}
       {!records.length&&<p className="life-muted">Records appear after you log habits.</p>}
@@ -391,16 +427,32 @@ function DashboardRank({optedIn,username}:{optedIn:boolean;username?:string}){
   return rank?<div className="dashboard-number">#{rank}<small> this week</small></div>:<p className="life-muted">{optedIn?'Ranking unavailable or outside the top 100.':'Participation is optional.'}</p>;
 }
 function LeaderboardPage(){
-  const [period,setPeriod]=useState('weekly'),[rows,setRows]=useState<Row[]>([]),[error,setError]=useState('');
+  const {user}=useAuth();
+  const [period,setPeriod]=useState('weekly'),[rows,setRows]=useState<Row[]>([]),[error,setError]=useState(''),[own,setOwn]=useState<Row|null>(null),[profile,setProfile]=useState<Row|null>(null);
   useEffect(()=>{
-    let live=true;api<{leaderboard:Row[]}>('/api/life/public?period='+period).then(r=>{if(live){setRows(r.leaderboard);setError('');}}).catch(e=>{if(live)setError(errorMessage(e));});
+    let live=true;setOwn(null);setRows([]);
+    api<{leaderboard:Row[]}>('/api/life/public?period='+period).then(r=>{if(live){setRows(r.leaderboard);setError('');}}).catch(e=>{if(live)setError(errorMessage(e));});
+    if(user)void api<{rank:Row|null}>('/api/life/rank?period='+period).then(r=>{if(live)setOwn(r.rank);}).catch(()=>{});
     return ()=>{live=false;};
-  },[period]);
+  },[period,user?.id]);
+  async function view(username:string){
+    try{setProfile(await api<Row>('/api/life/profile/'+encodeURIComponent(username)));}catch(e){setError(errorMessage(e));}
+  }
   return <section className="life-panel"><div className="life-section-head"><div><h2>Community rankings</h2><p>Opt-in scores from habits, focus, goals and financial activity. Financial activity earns 5 XP per recorded day, regardless of amount.</p></div>
     <select className="field-input compact" aria-label="Ranking period" value={period} onChange={e=>setPeriod(e.target.value)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="all">All time</option></select></div>
-    {error&&<p role="alert">{error}</p>}{rows.map(r=><div className="life-list-row" key={r.username}><span>#{r.rank} · {r.name}</span><span>Level {r.level} · {r.xp} XP</span></div>)}
+    <p className="life-muted">10 XP per habit, 10 for a complete daily routine, 5 per verified focus session, journal day or financial day, 25 per eligible goal and 5 per fitness completion.</p>
+    {user&&<p className="life-muted">{own?'Your rank: #'+own.rank+' · '+own.xp+' XP':'Your rank is private until you opt in.'}</p>}
+    <div className="life-grid leaderboard-podium">{rows.slice(0,3).map(r=><button className="life-panel" key={r.username} onClick={()=>void view(r.username)}>
+      {r.avatar?<img src={r.avatar} alt="" referrerPolicy="no-referrer"/>:<span className="rank-initial">{r.name?.slice(0,1)}</span>}
+      <span className="life-eyebrow">#{r.rank}</span><h3>{r.name}</h3><p>{r.xp} XP</p></button>)}</div>
+    {error&&<p role="alert">{error}</p>}{rows.slice(3).map(r=><div className="life-list-row" key={r.username}><button className="life-link" onClick={()=>void view(r.username)}>#{r.rank} · {r.name}</button><span>Level {r.level} · {r.xp} XP</span></div>)}
     {!rows.length&&!error&&<p className="life-muted">No participants have opted in yet.</p>}
     <Link className="life-link" to="/app/settings">Manage participation</Link>
+    {profile&&<Modal open onClose={()=>setProfile(null)} title={profile.name} subtitle="Public showcase">
+      {profile.avatar&&<img className="public-rank-avatar" src={profile.avatar} alt="Profile picture" referrerPolicy="no-referrer"/>}
+      {(profile.badges||[]).map((b:string)=><div className="life-list-row" key={b}><Medal size={16}/>{b}</div>)}
+      {!profile.badges?.length&&<p className="life-muted">No achievements showcased.</p>}
+    </Modal>}
   </section>;
 }
 function SettingsPage(){
@@ -417,7 +469,7 @@ function SettingsPage(){
   }
   return <>
     <section className="life-panel"><h2>Dashboard widgets</h2><p className="life-muted">Choose what appears on Today.</p>
-      <div className="life-actions">{widgetNames.map(w=><button key={w} className={'life-button '+(widgets.includes(w)?'':'secondary')} aria-pressed={widgets.includes(w)} onClick={()=>setWidgets(v=>v.includes(w)?v.filter(x=>x!==w):[...v,w])}>{w}</button>)}</div>
+      <div className="life-actions">{widgetNames.filter(w=>w!=='reading'&&w!=='music').map(w=><button key={w} className={'life-button '+(widgets.includes(w)?'':'secondary')} aria-pressed={widgets.includes(w)} onClick={()=>setWidgets(v=>v.includes(w)?v.filter(x=>x!==w):[...v,w])}>{w}</button>)}</div>
     </section>
     <section className="life-panel"><h2>Reminders</h2><p className="life-muted">Browser reminders run while THRIVE is open.</p>
       <label className="life-check"><input type="checkbox" checked={reminders} onChange={async e=>{
@@ -467,4 +519,65 @@ function BackupModal({mode,close,save}:{mode:'create'|'open';close:()=>void;save
         <button className="life-button secondary" type="button" onClick={close}>Cancel</button></div>
     </form>
   </Modal>;
+}
+
+function YearCountdown(){
+  const [now,setNow]=useState(()=>new Date());
+  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),30000);return ()=>clearInterval(timer);},[]);
+  const start=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()),end=Date.UTC(now.getFullYear(),11,31);
+  return <p className="year-countdown"><span>{Math.max(0,Math.round((end-start)/86400000))}</span> days until December 31</p>;
+}
+function HabitActivityGraph({data,today}:{data:Data;today:string}){
+  const [habit,setHabit]=useState('all'),[range,setRange]=useState(7);
+  const hs=(data?.habits||[]).filter(h=>habit==='all'||h.id===habit);
+  const days=Array.from({length:range},(_,i)=>shiftDay(today,i-range+1));
+  const points=days.map(day=>{
+    const due=hs.filter(h=>habitDueOn(h,day)),done=due.filter(h=>habitCompletedOn(h,day)).length;
+    const restored=(data?.restores||[]).some(r=>r.day===day&&r.tracker==='habit'&&(habit==='all'||r.tracker_id===habit));
+    return {day,due:due.length,done,restored,pct:clampProgress(done,due.length)};
+  });
+  const due=points.reduce((n,p)=>n+p.due,0),done=points.reduce((n,p)=>n+p.done,0);
+  const missed=points.filter(p=>p.day<today&&p.due>0&&p.done<p.due&&!p.restored).length;
+  let run=0;const history=points.map(p=>{run=p.done>0||p.restored?run+1:0;return {...p,streak:run};});
+  return <section className="life-panel activity-graph"><div className="life-section-head"><div><h2>Habit activity</h2>
+    <p>Today {points.at(-1)?.done||0}/{points.at(-1)?.due||0} · {clampProgress(done,due)}% consistency · {missed} missed days</p></div>
+    <div className="life-actions"><select className="field-input compact" aria-label="Habit graph filter" value={habit} onChange={e=>setHabit(e.target.value)}>
+      <option value="all">All habits</option>{(data?.habits||[]).map(h=><option value={h.id} key={h.id}>{h.name}</option>)}</select>
+      <select className="field-input compact" aria-label="Graph period" value={range} onChange={e=>setRange(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option></select></div>
+    </div>
+    <div className="activity-bars" role="img" aria-label="Daily habit completion and streak history">
+      {history.map(p=><div key={p.day} title={p.day+' · '+p.done+'/'+p.due+' completed · '+p.streak+' day streak'+(p.restored?' · restored':'')}>
+        <span style={{height:p.pct+'%'}} className={p.restored?'restored':''}/><i style={{bottom:Math.min(100,p.streak/range*100)+'%'}}/></div>)}
+    </div>
+    <div className="life-list-row life-small"><span>{days[0]}</span><span>Bars · completion / dots · streak</span><span>{today}</span></div>
+    <details><summary>Daily activity details</summary>{history.map(p=><div className="life-list-row" key={p.day}><span>{p.day}</span><span>{p.done}/{p.due} · {p.streak} day streak{p.restored?' · restored':''}</span></div>)}</details>
+  </section>;
+}
+function WaterPage({data,open}:{data:Data;open:Open}){
+  const {save}=useLife(),toast=useToast(),today=data?.today||localDay();
+  const pending=useRef<{key:string;id:string}|null>(null),inFlight=useRef(false);
+  const waters=(data?.habits||[]).filter(h=>h.kind==='water');
+  const [selected,setSelected]=useState(''),[custom,setCustom]=useState(''),[busy,setBusy]=useState(false);
+  const h=waters.find(w=>w.id===selected)||waters[0],amount=h?habitAmount(h,today):0,target=Number(h?.target_amount||0);
+  const logs=(data?.measurements||[]).filter(l=>l.habit_id===h?.id).slice().reverse();
+  async function add(n:number){if(!h||!Number.isFinite(n)||n<=0||inFlight.current)return;setBusy(true);inFlight.current=true;
+    const key=h.id+':'+today+':'+n;
+    if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
+    const requestId=pending.current.id;
+    try{await save(async()=>{await api('/api/life/habits/'+h.id+'/log',{body:{day:today,amount:n,detail:'',requestId}});});pending.current=null;setCustom('');}
+    catch(e){toast.error(errorMessage(e));}finally{setBusy(false);inFlight.current=false;}}
+  async function undo(){const l=logs.find(l=>l.day===today);if(!l)return;setBusy(true);
+    try{await save(async()=>{await api('/api/life/measurements/'+l.id,{method:'DELETE'});});}
+    catch(e){toast.error(errorMessage(e));}finally{setBusy(false);}}
+  return <><section className="life-panel"><div className="life-section-head"><h2>Water tracker</h2>
+    <button className="life-button secondary" onClick={()=>h?open('habits',h):open('habits',undefined,{kind:'water'})}>{h?'Edit target':'Add water habit'}</button></div>
+    {waters.length>1&&<select className="field-input" value={h?.id||''} onChange={e=>setSelected(e.target.value)}>{waters.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select>}
+    <div className="water-dashboard"><WaterBottle amount={amount} target={target}/><div><div className="dashboard-number">{amount}<small> ml today</small></div>
+      <p>{Math.max(0,target-amount)} ml remaining · target {target} ml</p></div></div>
+    {h&&<><div className="life-actions">{[100,200,250,500].map(n=><button className="life-button" disabled={busy} key={n} onClick={()=>void add(n)}>+ {n} ml</button>)}
+      <button className="life-button secondary" disabled={busy||!logs.some(l=>l.day===today)} onClick={()=>void undo()}>− Undo last entry</button></div>
+      <form className="life-actions" onSubmit={e=>{e.preventDefault();void add(Number(custom));}}><input className="field-input compact" type="number" min="1" step="1" required placeholder="Custom ml" value={custom} onChange={e=>setCustom(e.target.value)}/>
+        <button className="life-button secondary" disabled={busy}>Add amount</button></form></>}
+  </section><section className="life-panel"><h2>Water history</h2>{logs.map(l=><div className="life-list-row" key={l.id}><span>{l.day}</span><strong>{l.amount} ml</strong></div>)}
+    {!logs.length&&<p className="life-muted">No water entries yet.</p>}</section></>;
 }

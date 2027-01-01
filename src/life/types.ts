@@ -37,7 +37,8 @@ export function habitSummary(data:LifeData,day:string){
       }
     }else for(const d of keys)if(habitComplete(h,d)){allDays.add(d);completions++;}
   }
-  const streak=streaks([...allDays],day);
+  const restored=(data.restores||[]).filter(r=>r.tracker==='habit').map(r=>String(r.day).slice(0,10));
+  const streak=streaks([...allDays,...restored],day);
   const xp=data.stats?.xp??(completions*10+data.focus.length*5+data.goals.filter(g=>Number(g.progress)>=Number(g.target)).length*20);
   return {due,done,percent:clampProgress(done,due.length),days,activity,streak,xp,level:Math.floor(Math.sqrt(xp/100))+1};
 }
