@@ -29,7 +29,7 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
     create schema storage;
     create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
     create table storage.objects(id text,bucket_id text,name text);`);
-  for(const file of ['202612300001_initial_schema.sql','202612300002_rls_and_storage.sql','20270101080509_life_os_private_records.sql','20270101081012_life_savings_history.sql','20270101081327_preserve_habit_checkins.sql','20270101082139_life_active_member_policies.sql','20270101090937_disable_financial_attachment_writes.sql']){
+  for(const file of ['202612300001_initial_schema.sql','202612300002_rls_and_storage.sql','20270101080509_life_os_private_records.sql','20270101081012_life_savings_history.sql','20270101081327_preserve_habit_checkins.sql','20270101082139_life_active_member_policies.sql','20270101090937_disable_financial_attachment_writes.sql','20270101120000_growth_features.sql']){
     await db.exec((await readFile('supabase/migrations/'+file,'utf8')).replace(/create extension if not exists pgcrypto;/gi,''));
   }
   for(let i=0;i<2;i++){
@@ -161,16 +161,45 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
   const pref=await req('/api/life/preferences','PUT',prefs,A);assert.equal(pref.status,200,JSON.stringify(pref.data));
   const board=await req('/api/life/public?period=all');assert.equal(board.data.leaderboard.length,1);
   assert.equal(JSON.stringify(board.data).includes('Private'),false);
-  assert.deepEqual(Object.keys(board.data.leaderboard[0]).sort(),['level','name','rank','username','xp']);
+  assert.deepEqual(Object.keys(board.data.leaderboard[0]).sort(),['avatar','badges','level','name','rank','username','xp']);
   assert.equal(JSON.stringify(board.data).includes('987654'),false);
   assert.equal(JSON.stringify(board.data).includes('Private category'),false);
-  // One focus session and one financial day earn 5 XP each, even with two transactions.
+  // One journal day and one financial day earn 5 XP each. Manual focus logs do not earn XP.
   assert.equal(board.data.leaderboard[0].xp,10);
   assert.equal((await req('/api/life/snapshot','GET',undefined,A)).data.stats.xp,10);
   for(const period of ['weekly','monthly']){
     const ranking=await req('/api/life/public?period='+period);
     assert.equal(ranking.data.leaderboard[0].xp,10);
   }
+  assert.equal((await req('/api/life/profile-details','PUT',{displayName:'Member One',details:{age:25,height:170,weight:65,allergies:'peanut'},onboardingComplete:true},A)).status,200);
+  assert.equal((await req('/api/life/showcase','PUT',{codes:['journal_1']},A)).status,200);
+  assert.equal((await req('/api/life/showcase','PUT',{codes:['finance_1']},A)).status,422);
+  assert.equal((await req('/api/life/showcase','PUT',{codes:['journal_1']},B)).status,422);
+  const pub=await req('/api/life/profile/member0');
+  assert.deepEqual(pub.data.badges,['First Reflection']);
+  assert.equal(JSON.stringify(pub.data).includes('peanut'),false);
+  assert.equal((await req('/api/life/profile/member1')).status,404);
+  await req('/api/life/preferences','PUT',prefs,B);
+  assert.equal((await req('/api/life/public?period=all')).data.leaderboard.length,2);
+  assert.equal((await req('/api/life/rank?period=all','GET',undefined,B)).data.rank.rank,2);
+  const session=await req('/api/life/focus-session/start','POST',{minutes:1},A);
+  assert.equal(session.status,201);
+  assert.equal((await req('/api/life/focus-session/'+session.data.id+'/finish','POST',{},A)).status,409);
+  assert.equal((await req('/api/life/focus-session/'+session.data.id+'/finish','POST',{},B)).status,404);
+  await db.query("update life_focus_sessions set started_at=now()-interval '2 minutes' where id=$1",[session.data.id]);
+  assert.equal((await req('/api/life/focus-session/'+session.data.id+'/finish','POST',{},A)).status,200);
+  assert.equal((await req('/api/life/focus-session/'+session.data.id+'/finish','POST',{},A)).status,200);
+  assert.equal((await req('/api/life/rank?period=all','GET',undefined,A)).data.rank.xp,15);
+  const annual=await req('/api/life/annual-goals','POST',{target:1000,currency:'USD',start_date:day,deadline:day},A);
+  assert.equal(annual.status,201);
+  assert.equal((await req('/api/life/annual-goals/'+annual.data.id,'DELETE',undefined,B)).status,404);
+  assert.equal((await req('/api/life/meals','POST',{day,food:'Idli',servings:1,calories:120,protein:4},A)).status,201);
+  assert.equal((await req('/api/life/restores','POST',{tracker:'journal',day},A)).status,422);
+  await db.exec("set role authenticated; select set_config('request.jwt.claim.sub','"+ids[1]+"',false)");
+  assert.equal((await db.query('select count(*)::int n from life_profile_details')).rows[0].n,0);
+  await assert.rejects(db.exec('update life_xp_events set xp=99999'),/permission denied/i);
+  await assert.rejects(db.exec('select * from life_badge_catalog'),/permission denied/i);
+  await db.exec('reset role');
 
   for(const fmt of ['csv','pdf','json']){
     const r=await req('/api/life/export/'+fmt,'GET',undefined,A);
@@ -189,4 +218,9 @@ test('THRIVE isolated PostgreSQL and HTTP flows', {timeout:180000}, async t=>{
   assert.equal((await req('/api/life/habits/'+h.data.id+'/log','POST',{day,amount:2000},A)).status,201);
   assert.equal((await db.query('select count(*)::int as n from habit_checkins where archived_at is null')).rows[0].n,1);
   assert.equal((await db.query('select count(*)::int as n from habit_checkins')).rows[0].n,1);
+  const requestId='44444444-4444-4444-8444-444444444444';
+  for(let i=0;i<2;i++)assert.equal((await req('/api/life/habits/'+h.data.id+'/log','POST',{day,amount:250,requestId},A)).status,201);
+  assert.equal((await db.query('select count(*)::int n from habit_measurements where client_request_id=$1',[requestId])).rows[0].n,1);
+  const current=await req('/api/life/rank?period=all','GET',undefined,A);
+  assert.equal(current.data.rank.xp,30); // habit 10, routine 10, focus 5, journal 5; archived money earns nothing
 });

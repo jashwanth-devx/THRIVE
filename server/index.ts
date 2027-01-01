@@ -10,7 +10,6 @@ import { rateLimit } from './lib/rateLimit';
 import { seedDatabase } from './seed';
 import { authRouter } from './routes/auth';
 import { lifeRouter } from './routes/life';
-import { spotifyRouter } from './routes/spotify';
 
 
 const app = express();
@@ -30,7 +29,7 @@ app.use(
         imgSrc: ["'self'", 'data:', 'blob:', 'https://i.scdn.co', 'https://mosaic.scdn.co'],
         fontSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
-        frameSrc: ["'self'", 'blob:', 'https://open.spotify.com'],
+        frameSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
@@ -85,7 +84,6 @@ app.use('/api/auth', (req,res,next) => {
   next();
 }, authRouter);
 app.use('/api/life', lifeRouter);
-app.use('/api/spotify', spotifyRouter);
 app.use('/api', (_req, _res, next) => {
   next(new HttpError(404, 'API route not found.', 'NOT_FOUND'));
 });

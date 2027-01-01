@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { growthRouter } from './growth';
+import { rankings, publicGrowthProfile } from '../lib/lifeGrowth';
 import { csvCell, textPdf } from '../lib/lifeExport';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -54,6 +56,12 @@ function syncGoals(member:string,habitId:string){
     AND c.checkin_date::date < g.start_date + CASE WHEN g.period='weekly' THEN interval '7 days' ELSE interval '1 month' END),
     updated_at=now() WHERE g.member_id=? AND g.habit_id=? AND g.archived_at IS NULL`,member,habitId);
 }
+function linkedProgress(member:string,habit:string,start:string,period:string){
+  return get<{n:number}>(`SELECT count(*)::int n FROM habit_checkins WHERE member_id=? AND habit_id=?
+    AND archived_at IS NULL AND checkin_date::date>=?::date
+    AND checkin_date::date < ?::date + CASE WHEN ?='weekly' THEN interval '7 days' ELSE interval '1 month' END`,
+    member,habit,start,start,period)?.n||0;
+}
 // Financial activity earns a fixed 5 XP per distinct recorded day, regardless of
 // amount, currency, category or number of transactions. Only the total is public.
 const scoreExpression = `(
@@ -72,6 +80,7 @@ const scoreExpression = `(
   ) financial_days) * 5
 )::int`;
 function snapshot(member: string, today: string) {
+  const restores=all<{id:string;tracker:string;tracker_id:string|null;day:string;allowance_month:string}>('SELECT * FROM life_streak_restores WHERE member_id=? ORDER BY day DESC',member);
   const habits = all<Record<string, any>>('SELECT * FROM habits WHERE member_id = ? AND archived_at IS NULL ORDER BY created_at', member);
   const logs = all<Record<string, any>>('SELECT * FROM habit_measurements WHERE member_id = ? AND archived_at IS NULL ORDER BY day, created_at', member);
   const checks = all<{habit_id:string;checkin_date:string}>('SELECT habit_id, checkin_date FROM habit_checkins WHERE member_id = ? AND archived_at IS NULL', member);
@@ -80,34 +89,39 @@ function snapshot(member: string, today: string) {
     for (const l of logs.filter(l=>l.habit_id===h.id)) amounts[l.day] = (amounts[l.day] || 0) + Number(l.amount);
     for (const c of checks.filter(c=>c.habit_id===h.id)) if (amounts[c.checkin_date] === undefined) amounts[c.checkin_date] = Number(h.target_amount || 1);
     const completed = Object.keys(amounts).filter(d=>amounts[d]>=Number(h.target_amount));
-    return {...h, amounts, streak: measuredStreaks(amounts,Number(h.target_amount),h.target_period==='weekly',today), scheduled: isScheduled(today,(h.schedule_days as number[] | undefined) || [0,1,2,3,4,5,6],h.start_date,h.end_date)};
+    const weekly=h.target_period==='weekly';
+    const restored=restores.filter(r=>r.tracker==='habit'&&r.tracker_id===h.id).map(r=>r.day);
+    const streak=weekly?measuredStreaks(amounts,Number(h.target_amount),true,today):
+      streaks([...completed,...restored],today);
+    return {...h, amounts, streak, restored, scheduled: isScheduled(today,(h.schedule_days as number[] | undefined) || [0,1,2,3,4,5,6],h.start_date,h.end_date)};
   });
-  const score=get<{xp:number}>(`SELECT ${scoreExpression} AS xp FROM profiles p
-    CROSS JOIN (SELECT ?::date AS start, ?::date AS finish) b WHERE p.id=?`,
-    '0001-01-01',today,member);
+  const score=get<{xp:number}>('SELECT coalesce(sum(xp),0)::int xp FROM life_xp_events WHERE member_id=? AND active',member);
   const records: Record<string, unknown> = { habits: result, measurements: logs, today, stats:{xp:score?.xp||0} };
   for (const [key, spec] of Object.entries(resources)) {
     const archive = ['journal','goals','money','savings'].includes(key) ? ' AND archived_at IS NULL' : '';
     records[key] = all('SELECT * FROM '+spec.table+' WHERE member_id = ?'+(key==='budgets'?' AND archived_at IS NULL':archive), member);
   }
   records.savingsEvents=all('SELECT * FROM life_savings_events WHERE member_id=? ORDER BY recorded_at',member);
+  records.profileDetails=get('SELECT * FROM life_profile_details WHERE member_id=?',member)||null;
+  records.badges=all('SELECT b.code,c.title,c.showcase_allowed,b.earned_at,b.showcase_position FROM life_earned_badges b JOIN life_badge_catalog c ON c.code=b.code WHERE b.member_id=? ORDER BY b.earned_at DESC,c.title',member);
+  records.restores=restores;
+  records.annualGoals=all('SELECT * FROM life_annual_goals WHERE member_id=? AND archived_at IS NULL',member);
+  records.meals=all('SELECT * FROM life_meals WHERE member_id=? ORDER BY day DESC',member);
   records.preferences = get('SELECT * FROM life_preferences WHERE member_id = ?',member) || null;
   records.legacyMoney = all("SELECT id, type AS kind, original_amount AS amount, original_currency AS currency, COALESCE(category,source,'Other') AS category, original_date AS day, description, payment_method, status FROM transactions WHERE member_id = ? AND type IN ('income','expense') ORDER BY original_date DESC", member);
   return records;
 }
-lifeRouter.get('/public', asyncRoute(async (req,res) => {
+lifeRouter.get('/public',asyncRoute(async(req,res)=>{
   const period=z.enum(['weekly','monthly','all']).catch('weekly').parse(req.query.period);
-  const today=new Date().toISOString().slice(0,10);
-  const start=period==='weekly' ? shiftDay(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7)) : period==='monthly' ? today.slice(0,7)+'-01' : '0001-01-01';
-  const rows=all<{display_name:string;username:string;score:number}>(
-    `SELECT p.display_name,p.username,${scoreExpression} AS score
-     FROM profiles p JOIN life_preferences f ON f.member_id=p.id
-     CROSS JOIN (SELECT ?::date AS start, ?::date AS finish) b
-     WHERE f.leaderboard_opt_in=true AND p.status='active' AND p.is_demo=0
-     ORDER BY score DESC,p.username LIMIT 100`,start,today);
-  res.json({period,leaderboard: rows.map((r,i)=>({name:r.display_name,username:r.username,xp:r.score,rank:i+1,level:Math.floor(Math.sqrt(r.score/100))+1}))});
+  res.json({period,leaderboard:rankings(period)});
+}));
+lifeRouter.get('/profile/:username',asyncRoute(async(req,res)=>{
+  const p=publicGrowthProfile(req.params.username);
+  if(!p)throw new HttpError(404,'Profile not found.');
+  res.json(p);
 }));
 lifeRouter.use(requireAuth);
+lifeRouter.use(growthRouter);
 lifeRouter.get('/snapshot', asyncRoute(async (req,res) => res.json({...snapshot(req.member!.id,todayFor(req.member!.timezone)),timezone:req.member!.timezone})));
 lifeRouter.put('/timezone',asyncRoute(async(req,res)=>{
   const {timezone}=parseBody(z.object({timezone:z.string().min(1).max(100)}),req.body);
@@ -168,11 +182,13 @@ lifeRouter.delete('/habits/:id', asyncRoute(async (req,res) => {
 lifeRouter.post('/habits/:id/log', asyncRoute(async (req,res) => {
   const member=req.member!, h=checkHabit(req.params.id,member.id);
   if (h.archived_at) throw new HttpError(404,'Habit is archived.');
-  const b=parseBody(z.object({day,amount:number,detail:z.string().max(500).default('')}),req.body);
+  const b=parseBody(z.object({day,amount:number,detail:z.string().max(500).default(''),requestId:z.string().uuid().nullable().default(null)}),req.body);
   if (b.day>todayFor(member.timezone) || (h.start_date && b.day<String(h.start_date).slice(0,10)) || (h.end_date && b.day>String(h.end_date).slice(0,10))) throw new HttpError(422,'Date is outside the habit schedule.');
   if (!isScheduled(b.day,(h.schedule_days as number[] | undefined) || [0,1,2,3,4,5,6])) throw new HttpError(422,'Habit is not scheduled for this day.');
   tx(()=>{
-    run('INSERT INTO habit_measurements (id,member_id,habit_id,day,amount,detail) VALUES (?,?,?,?,?,?)',crypto.randomUUID(),member.id,req.params.id,b.day,b.amount,b.detail);
+    run(`INSERT INTO habit_measurements (id,member_id,habit_id,day,amount,detail,client_request_id) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(member_id,client_request_id) WHERE client_request_id IS NOT NULL DO NOTHING`,
+      crypto.randomUUID(),member.id,req.params.id,b.day,b.amount,b.detail,b.requestId);
     const start=h.target_period==='weekly'?weekStart(b.day):b.day;
     const end=h.target_period==='weekly'?shiftDay(start,7):shiftDay(start,1);
     const sum=get<{total:number}>('SELECT COALESCE(sum(amount),0) AS total FROM habit_measurements WHERE member_id=? AND habit_id=? AND day>=? AND day<? AND archived_at IS NULL',member.id,req.params.id,start,end)?.total || 0;
@@ -224,6 +240,9 @@ for (const [name,spec] of Object.entries(resources)) {
   const validateRelation = (body: Record<string,unknown>, member:string) => { if (body.habit_id) checkHabit(String(body.habit_id),member); };
   lifeRouter.post('/'+name, asyncRoute(async (req,res) => {
     const b=parseBody<Record<string,unknown>>(spec.schema,req.body), member=req.member!.id, id=crypto.randomUUID();
+    if(name==='goals'&&b.habit_id)b.progress=linkedProgress(member,String(b.habit_id),String(b.start_date),String(b.period));
+    if(name==='goals'&&!b.habit_id&&Number(b.progress)>=Number(b.target))throw new HttpError(422,'Start a goal below its target, then record progress.');
+    if(name==='journal'&&String(b.day)>todayFor(req.member!.timezone))throw new HttpError(422,'Journal dates cannot be in the future.');
     validateRelation(b,member);
     const cols=[...spec.columns];
     if (name==='budgets') {
@@ -240,6 +259,8 @@ for (const [name,spec] of Object.entries(resources)) {
   lifeRouter.patch('/'+name+'/:id', asyncRoute(async (req,res) => {
     const member=req.member!.id; owned(spec.table,req.params.id,member);
     const b=parseBody<Record<string,unknown>>(spec.schema,req.body); validateRelation(b,member);
+    if(name==='journal'&&String(b.day)>todayFor(req.member!.timezone))throw new HttpError(422,'Journal dates cannot be in the future.');
+    if(name==='goals'&&b.habit_id)b.progress=linkedProgress(member,String(b.habit_id),String(b.start_date),String(b.period));
     const cols=[...spec.columns];
     const previous=name==='savings'?owned(spec.table,req.params.id,member):null;
     const update=()=>run('UPDATE '+spec.table+' SET '+cols.map(c=>c+'=?').join(',')+(name==='focus'?'':',updated_at=now()')+' WHERE id=? AND member_id=?',...cols.map(c=>b[c] as string | number | null),req.params.id,member);
