@@ -82,11 +82,11 @@ function SignInModal({open,close,complete,login,refresh}:{
       }else{await login(email,password);setPassword('');await complete();}
     }catch(err){setMessage(errorMessage(err));}finally{setBusy(false);}
   }
-  return <Modal open={open} onClose={close} title="Your private workspace" subtitle="Sign in to THRIVE to save your personal information.">
+  return <Modal open={open} onClose={close} title="Your private workspace" subtitle="Sign in to Thrive to save your personal information.">
     <div className="space-y-4">
       <Button variant="secondary" className="w-full" onClick={()=>{
-        popup.current=window.open('/api/auth/google','thrive-google','popup,width=520,height=700');
-        if(!popup.current)setMessage('Allow pop-ups to continue with Google.');
+        const returnTo=window.location.pathname+window.location.search;
+        window.location.assign('/api/auth/google?origin='+encodeURIComponent(window.location.origin)+'&returnTo='+encodeURIComponent(returnTo));
       }}>Continue with Google</Button>
       <div className="life-divider"><span>or continue with email</span></div>
       <form onSubmit={submit} className="space-y-3">

@@ -636,12 +636,27 @@ authRouter.post('/join', asyncRoute(async (req,res) => {
   res.json({ok:true,authenticated:false,message:'Account created. Check your email for a confirmation link, then sign in here to continue.'});
 }));
 
-authRouter.get('/google', asyncRoute(async (_req,res) => {
+authRouter.get('/google', asyncRoute(async (req,res) => {
   if (!SUPABASE_URL_ENV || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503,'Google sign-in is not configured.');
   const verifier=crypto.randomBytes(48).toString('base64url'), state=crypto.randomBytes(24).toString('base64url');
+  const rawReturn=String(req.query.returnTo || '/app/today').trim();
+  const returnTo=/^\/(?!\/|\\)/.test(rawReturn) && rawReturn.length<=300 ? rawReturn : '/app/today';
   const cookie={httpOnly:true,sameSite:'lax' as const,secure:IS_PROD && APP_URL.startsWith('https:'),maxAge:600000,path:'/api/auth/google'};
-  res.cookie('thrive_google_pkce',verifier+'.'+state,cookie);
-  const callback=new URL('/api/auth/google/callback',APP_URL);
+  res.cookie('thrive_google_pkce',verifier+'.'+state+'.'+Buffer.from(returnTo).toString('base64url'),cookie);
+  let baseUrl = APP_URL;
+  if (!IS_PROD) {
+    const qOrigin = String(req.query.origin || '').trim();
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(qOrigin)) {
+      baseUrl = qOrigin;
+    } else {
+      const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)) {
+        const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+        baseUrl = `${proto}://${rawHost}`;
+      }
+    }
+  }
+  const callback=new URL('/api/auth/google/callback',baseUrl);
   callback.searchParams.set('state',state);
   const url=new URL(SUPABASE_URL_ENV+'/auth/v1/authorize');
   url.searchParams.set('provider','google');
@@ -667,8 +682,10 @@ authRouter.get('/google/callback', asyncRoute(async (req,res) => {
     if (!data.user?.id || !data.user.email) { failed(); return; }
     const profile=ensureLifeProfile(data.user);
     if (profile.status!=='active') { failed(); return; }
-    createSession(req,res,profile.id);
+    createSession(req,res,profile.id);ensurePrefs(profile.id);
     if (data.access_token) void fetch(SUPABASE_URL_ENV+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+data.access_token}}).catch(()=>{});
-    res.redirect('/auth-complete');
+    let dest='/app/today';
+    try{const decoded=stored[2]?Buffer.from(stored[2],'base64url').toString('utf8'):'';if(/^\/(?!\/|\\)/.test(decoded))dest=decoded;}catch{}
+    res.redirect(dest);
   } catch { failed(); }
 }));

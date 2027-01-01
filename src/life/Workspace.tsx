@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { Activity, ArrowDownLeft, ArrowUpRight, BookOpen, CalendarDays, Check, Clock3, Droplets, Download, Dumbbell, Flame, Heart, Lock, Medal, Pencil, Plus, Settings2, Target, Trash2, Trophy, Wallet } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Activity, ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, CalendarDays, Check, Clock3, Droplets, Download, Dumbbell, Eye, EyeOff, Flame, GripVertical, Heart, Lock, Medal, Pencil, Plus, RotateCcw, Settings2, Target, Trash2, Trophy, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLife, type Row } from '../context/LifeContext';
 import { useToast } from '../context/ToastContext';
 import { api, downloadFromApi, errorMessage } from '../lib/api';
-import { clampProgress, shiftDay, streaks, widgetNames, weekStart, measuredStreaks } from '../shared/life';
+import { clampProgress, dashboardWidgets, shiftDay, streaks, widgetNames, weekStart, measuredStreaks } from '../shared/life';
 import { HabitVisual, Progress, WaterBottle } from './Visuals';
-import { AmbientToggle, BloomFlower, FocusScene, ZenScene } from './Cinematic';
+import { AmbientToggle, BloomFlower, FocusScene, SoundSettingsPanel, ZenScene } from './Cinematic';
+import { BodyWidgetVisual, FocusWidgetVisual, GoalsWidgetVisual, LeaderboardWidgetVisual, MoneyWidgetVisual } from './WidgetVisuals';
 import { AnnualGoal, BodyPlanner, JournalPage, ProfilePage, RestorePanel } from './GrowthPages';
 import { LifeForm, type FormRequest } from './Forms';
 import { greeting, habitAmount, habitProgress, habitComplete, habitSummary, localDay, moneyRows, moneyText, moneyTotals, scheduled, habitDueOn, habitCompletedOn } from './types';
+import { annualProgress } from '../shared/growth';
+import { playUiSound } from './sound';
 import { Modal, Input } from '../components/ui';
 import { createBackup, openBackup } from './backup';
 import { AnimatedMoney, TrendChart, balanceSeries, savingsSeries } from './Trends';
@@ -19,6 +23,11 @@ export function Workspace(){
   const {section='today'}=useParams(),{data,loading,error,reload,save,signIn}=useLife(),{user}=useAuth(),toast=useToast();
   const [searchParams]=useSearchParams();
   const [form,setForm]=useState<FormRequest|null>(null),[currency,setCurrency]=useState<'INR'|'USD'>('INR');
+  const [editLayout,setEditLayout]=useState(false),[dragId,setDragId]=useState<string|null>(null),[dropId,setDropId]=useState<string|null>(null);
+  const [guestWidgets,setGuestWidgets]=useState<string[]>(()=>{
+    try{const v=JSON.parse(localStorage.getItem('thrive-widgets-guest')||'null');if(Array.isArray(v)&&v.length)return v.filter((w:string)=>(dashboardWidgets as readonly string[]).includes(w));}catch{}
+    return [...dashboardWidgets];
+  });
   const today=data?.today||localDay();
   useEffect(()=>setForm(null),[section]);
   const open=(kind:FormRequest['kind'],row?:Row,habit?:Row)=>setForm({kind,row,habit});
@@ -26,6 +35,7 @@ export function Workspace(){
     try{await save(async()=>{await api(path,{method,body});});}catch(e){toast.error(errorMessage(e));}
   }
   function quick(h:Row,amount:number){
+    playUiSound(h.kind==='water'?'waterAdd':'habitComplete');
     void action('/api/life/habits/'+h.id+'/log','POST',{day:today,amount,detail:'',requestId:crypto.randomUUID()});
   }
   function archive(kind:string,id:string){
@@ -37,8 +47,39 @@ export function Workspace(){
   const water=data?.habits.find(h=>h.kind==='water'&&scheduled(h,today));
   const waterAmount=water?habitAmount(water,today):0;
   const focusToday=data?.focus.filter(f=>f.day===today).reduce((n,f)=>n+Number(f.minutes),0)||0;
-  const enabled=data?.preferences?data.preferences.widgets:widgetNames;
-  const show=(name:string)=>enabled.includes(name);
+  const validWidgets=(list:readonly string[])=>list.filter(w=>(dashboardWidgets as readonly string[]).includes(w));
+  const activeWidgets=data?.preferences?validWidgets(data.preferences.widgets):validWidgets(guestWidgets);
+  const persistWidgets=(next:string[])=>{
+    const cleaned=validWidgets(next);
+    if(!user){setGuestWidgets(cleaned);try{localStorage.setItem('thrive-widgets-guest',JSON.stringify(cleaned));}catch{}return;}
+    const p=data?.preferences;
+    void save(async()=>{await api('/api/life/preferences',{method:'PUT',body:{widgets:cleaned,focus_minutes:p?.focus_minutes||25,break_minutes:p?.break_minutes||5,reminders_enabled:!!p?.reminders_enabled,routine_time:p?.routine_time?.slice(0,5)||null,leaderboard_opt_in:!!p?.leaderboard_opt_in,artwork:p?.artwork||'city'}});}).catch(e=>toast.error(errorMessage(e)));
+  };
+  const moveWidget=(from:string,to:string)=>{
+    if(from===to)return;
+    const list=[...activeWidgets];
+    const fromIdx=list.indexOf(from),toIdx=list.indexOf(to);
+    if(fromIdx<0||toIdx<0)return;
+    const [moved]=list.splice(fromIdx,1);
+    list.splice(toIdx,0,moved);
+    playUiSound('tap');
+    persistWidgets(list);
+  };
+  const toggleWidget=(name:string)=>{
+    const next=activeWidgets.includes(name)?activeWidgets.filter(w=>w!==name):[...activeWidgets,name];
+    playUiSound('tap');
+    persistWidgets(next);
+  };
+  const shiftWidget=(name:string,delta:number)=>{
+    const list=[...activeWidgets],i=list.indexOf(name),j=i+delta;
+    if(i<0||j<0||j>=list.length)return;
+    [list[i],list[j]]=[list[j],list[i]];
+    playUiSound('tap');
+    persistWidgets(list);
+  };
+  const annual2027=(data?.annualGoals||[]).find(g=>String(g.start_date).startsWith('2027'))||(data?.annualGoals||[])[0];
+  const earningStats=annual2027?annualProgress({target:Number(annual2027.target),start_date:annual2027.start_date,deadline:annual2027.deadline,currency:annual2027.currency},rows.map(r=>({kind:String(r.kind),amount:Number(r.amount),currency:String(r.currency),day:String(r.day)})),today):null;
+  const goalsPct=data?.goals?.length?Math.round(data.goals.reduce((n,g)=>n+clampProgress(g.progress,g.target),0)/data.goals.length):0;
   const Empty=({children}:{children:React.ReactNode})=><div className="life-empty"><Lock size={18}/><span>{children}</span></div>;
   const Add=({kind,label}:{kind:FormRequest['kind'];label:string})=><button className="life-button" onClick={()=>open(kind)}><Plus size={16}/>{label}</button>;
   const Heading=({title,sub,children}:{title:string;sub?:string;children?:React.ReactNode})=><div className="life-section-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{children}</div>;
@@ -67,6 +108,61 @@ export function Workspace(){
   };
   let content:React.ReactNode;
   if(section==='today'){
+    const widgetMap:Record<string,React.ReactNode>={
+      habits:<>
+        <Heading title="Daily habits" sub="Your scheduled routine"/>
+        <div className="completion-overview"><div><div className="dashboard-number">{summary?summary.done:0}<small> / {summary?.due.length||0} complete</small></div>
+        <p className="life-muted">Daily completion</p></div><BloomFlower progress={summary?.percent||0}/></div>
+        <Progress value={summary?.percent||0}/>
+        {summary?.due.length?<div className="life-list">{summary.due.map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><Link to="/app/habits">{clampProgress(habitProgress(h,today),Number(h.target_amount))}%</Link></div>)}</div>
+          :<Empty>Start a habit to track your daily progress.</Empty>}
+      </>,
+      water:<>
+        <Heading title="Water" sub="Daily hydration"/>
+        <div className="water-dashboard"><WaterBottle amount={waterAmount} target={Number(water?.target_amount||0)}/><div><div className="dashboard-number">{waterAmount}<small> ml</small></div>
+          <p className="life-muted">{water?'of '+water.target_amount+' ml · '+Math.max(0,Number(water.target_amount)-waterAmount)+' ml remaining':'Set a water target'}</p>
+          {water?<button className="life-button secondary" onClick={()=>quick(water,250)}>+ 250 ml</button>:<button className="life-button secondary" onClick={()=>open('habits')}>Add habit</button>}
+        </div></div>
+      </>,
+      body:<>
+        <Heading title="Body" sub="Movement and sleep"/>
+        <BodyWidgetVisual count={(data?.habits||[]).filter(h=>['exercise','sleep','walking','meditation'].includes(h.kind)&&habitAmount(h,today)>0).length}/>
+        <div className="life-list">{(data?.habits||[]).filter(h=>['exercise','sleep','walking','meditation'].includes(h.kind)).map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><span>{habitAmount(h,today)} {h.measurement_unit}</span></div>)}</div>
+        <Link className="life-link" to="/app/body">Open body</Link>
+      </>,
+      focus:<>
+        <Heading title="Focus" sub="Completed sessions"/>
+        <div className="widget-inline-visual"><FocusWidgetVisual minutes={focusToday}/><div><div className="dashboard-number">{focusToday}<small> min today</small></div><Link className="life-link" to="/app/focus">Start a session</Link></div></div>
+      </>,
+      money:<>
+        <Heading title="Money" sub={'Private balance · '+currency}/>
+        <MoneyWidgetVisual percent={earningStats?.percent??(totals.income>0?Math.min(100,totals.balance/totals.income*100):0)}/>
+        <div className="dashboard-number"><AnimatedMoney value={totals.balance} currency={currency}/></div>
+        <p className="life-muted">{moneyText(totals.income,currency)} in · {moneyText(totals.expense,currency)} out</p>
+        {earningStats&&annual2027&&<p className="life-small">Annual goal: {earningStats.percent.toFixed(1)}% of {moneyText(Number(annual2027.target),annual2027.currency)}</p>}
+        <Link className="life-link" to="/app/money">Open money</Link>
+        {rows.slice(0,3).map(r=><div className="life-list-row" key={r.id}><span>{r.category}</span><span>{moneyText(Number(r.amount),r.currency)}</span></div>)}
+        {(data?.savings||[]).slice(0,2).map(r=><div className="life-list-row" key={r.id}><span>{r.title}</span><span>{clampProgress(r.saved,r.target)}%</span></div>)}
+      </>,
+      goals:<>
+        <Heading title="Goals" sub="Weekly and monthly targets"/>
+        <div className="widget-inline-visual"><GoalsWidgetVisual percent={goalsPct}/><div><div className="dashboard-number">{goalsPct}%</div><p className="life-muted">{data?.goals?.length||0} active goals</p></div></div>
+        {(data?.goals||[]).slice(0,3).map(g=><div className="life-list-row" key={g.id}><span>{g.title}</span><span>{clampProgress(g.progress,g.target)}%</span></div>)}
+        <Link className="life-link" to="/app/goals">View goals</Link>
+      </>,
+      weekly:<>
+        <Heading title="Consistency" sub="Last seven days"/>
+        <WeekStrip today={today} data={data}/><p className="life-small"><Flame size={15}/> {summary?.streak.current||0} day streak · {summary?.xp||0} XP · Level {summary?.level||1}</p>
+        <Link className="life-link" to="/app/achievements">View achievements</Link>
+      </>,
+      leaderboard:<>
+        <Heading title="Leaderboard" sub="Opt-in community ranking"/>
+        <LeaderboardWidgetVisual/>
+        <DashboardRank optedIn={!!data?.preferences?.leaderboard_opt_in} username={user?.username}/>
+        <Link className="life-link" to="/app/leaderboard">Explore rankings</Link>
+      </>,
+    };
+    const hiddenWidgets=dashboardWidgets.filter(w=>!activeWidgets.includes(w));
     content=<>
       <section className="life-hero">{data?.preferences?.artwork!=='plain'&&<ZenScene/>}<div className="hero-copy">
         <span className="life-eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</span>
@@ -74,44 +170,48 @@ export function Workspace(){
         <p>Build a little momentum today.</p><YearCountdown/>
         <div className="life-actions"><Add kind="habits" label="Add a habit"/><Link className="life-button secondary" to="/app/week">View your week</Link><AmbientToggle/></div>
       </div></section>
-      <div className="life-dashboard-grid">
-        {show('habits')&&<section className="life-panel dashboard-habits"><Heading title="Daily habits" sub="Your scheduled routine"/>
-          <div className="completion-overview"><div><div className="dashboard-number">{summary?summary.done:0}<small> / {summary?.due.length||0} complete</small></div>
-          <p className="life-muted">Daily completion</p></div><BloomFlower progress={summary?.percent||0}/></div>
-          <Progress value={summary?.percent||0}/>
-          {summary?.due.length?<div className="life-list">{summary.due.map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><Link to="/app/habits">{clampProgress(habitProgress(h,today),Number(h.target_amount))}%</Link></div>)}</div>
-            :<Empty>Start a habit to track your daily progress.</Empty>}
-        </section>}
-        {show('water')&&<section className="life-panel"><Heading title="Water" sub="Daily hydration"/>
-          <div className="water-dashboard"><WaterBottle amount={waterAmount} target={Number(water?.target_amount||0)}/><div><div className="dashboard-number">{waterAmount}<small> ml</small></div>
-            <p className="life-muted">{water?'of '+water.target_amount+' ml · '+Math.max(0,Number(water.target_amount)-waterAmount)+' ml remaining':'Set a water target'}</p>
-            {water?<button className="life-button secondary" onClick={()=>quick(water,250)}>+ 250 ml</button>:<button className="life-button secondary" onClick={()=>open('habits')}>Add habit</button>}
-          </div></div></section>}
-        {show('body')&&<section className="life-panel"><Heading title="Body" sub="Movement and sleep"/>
-          <div className="life-list">{(data?.habits||[]).filter(h=>['exercise','sleep','walking','meditation'].includes(h.kind)).map(h=><div className="life-list-row" key={h.id}><span>{h.name}</span><span>{habitAmount(h,today)} {h.measurement_unit}</span></div>)}</div>
-          <Link className="life-link" to="/app/body">Open body</Link></section>}
-        {show('reading')&&<section className="life-panel"><Heading title="Reading" sub="Pages and time"/>
-          <div className="dashboard-number">{(data?.habits||[]).filter(h=>h.kind==='reading').reduce((n,h)=>n+habitAmount(h,today),0)}<small> logged today</small></div>
-          <Link className="life-link" to="/app/habits?kind=reading">View reading habits</Link></section>}
-        {show('focus')&&<section className="life-panel"><Heading title="Focus" sub="Completed sessions"/>
-          <div className="dashboard-number">{focusToday}<small> min today</small></div><Link className="life-link" to="/app/focus">Start a session</Link></section>}
-        {show('money')&&<section className="life-panel"><Heading title="Money" sub={'Private balance · '+currency}/>
-          <div className="dashboard-number"><AnimatedMoney value={totals.balance} currency={currency}/></div>
-          <p className="life-muted">{moneyText(totals.income,currency)} in · {moneyText(totals.expense,currency)} out</p>
-          <Link className="life-link" to="/app/money">Open money</Link>
-          {rows.slice(0,3).map(r=><div className="life-list-row" key={r.id}><span>{r.category}</span><span>{moneyText(Number(r.amount),r.currency)}</span></div>)}
-          {(data?.savings||[]).slice(0,2).map(r=><div className="life-list-row" key={r.id}><span>{r.title}</span><span>{clampProgress(r.saved,r.target)}%</span></div>)}
-        </section>}
-        {show('goals')&&<section className="life-panel"><Heading title="Goals" sub="Weekly and monthly targets"/>
-          {(data?.goals||[]).slice(0,3).map(g=><div className="life-list-row" key={g.id}><span>{g.title}</span><span>{clampProgress(g.progress,g.target)}%</span></div>)}
-          <Link className="life-link" to="/app/goals">View goals</Link></section>}
-        {show('weekly')&&<section className="life-panel"><Heading title="Consistency" sub="Last seven days"/>
-          <WeekStrip today={today} data={data}/><p className="life-small"><Flame size={15}/> {summary?.streak.current||0} day streak · {summary?.xp||0} XP · Level {summary?.level||1}</p>
-          <Link className="life-link" to="/app/achievements">View achievements</Link></section>}
-        {show('leaderboard')&&<section className="life-panel"><Heading title="Leaderboard" sub="Opt-in community ranking"/><DashboardRank optedIn={!!data?.preferences?.leaderboard_opt_in} username={user?.username}/><Link className="life-link" to="/app/leaderboard">Explore rankings</Link></section>}
+      <div className="life-actions layout-toolbar">
+        <button type="button" className={'life-button '+(editLayout?'':'secondary')} onClick={()=>{setEditLayout(e=>!e);playUiSound('tap');}}>
+          <Settings2 size={15}/> {editLayout?'Done rearranging':'Customize layout'}
+        </button>
+        {editLayout&&<button type="button" className="life-button secondary" onClick={()=>{persistWidgets([...dashboardWidgets]);playUiSound('tap');}}>
+          <RotateCcw size={14}/> Reset default
+        </button>}
       </div>
+      {editLayout&&<section className="life-panel widget-manager">
+        <p className="life-muted">Drag any widget to reorder, use arrows on mobile, or toggle visibility below.</p>
+        <div className="life-actions">
+          {dashboardWidgets.map(w=><button key={w} type="button" className={'life-button '+(activeWidgets.includes(w)?'':'secondary')} aria-pressed={activeWidgets.includes(w)} onClick={()=>toggleWidget(w)}>
+            {activeWidgets.includes(w)?<Eye size={14}/>:<EyeOff size={14}/>} {w}
+          </button>)}
+        </div>
+      </section>}
+      <div className="life-dashboard-grid">
+        {activeWidgets.map((id,idx)=>widgetMap[id]?<motion.section
+          key={id}
+          layout
+          transition={{type:'spring',stiffness:360,damping:32}}
+          draggable
+          onDragStart={()=>setDragId(id)}
+          onDragOver={e=>{e.preventDefault();if(dropId!==id)setDropId(id);}}
+          onDragLeave={()=>{if(dropId===id)setDropId(null);}}
+          onDrop={e=>{e.preventDefault();if(dragId&&dragId!==id)moveWidget(dragId,id);setDragId(null);setDropId(null);}}
+          onDragEnd={()=>{setDragId(null);setDropId(null);}}
+          className={'life-panel widget-card '+(id==='habits'?'dashboard-habits ':'')+(dragId===id?'is-dragging ':'')+(dropId===id&&dragId!==id?'drop-target ':'')}
+        >
+          <div className="widget-drag-bar">
+            <span className="drag-handle" title="Drag to rearrange"><GripVertical size={15}/> {id}</span>
+            {editLayout&&<div className="life-actions">
+              <button type="button" className="life-icon" aria-label={'Move '+id+' earlier'} disabled={idx===0} onClick={()=>shiftWidget(id,-1)}><ArrowUp size={13}/></button>
+              <button type="button" className="life-icon" aria-label={'Move '+id+' later'} disabled={idx===activeWidgets.length-1} onClick={()=>shiftWidget(id,1)}><ArrowDown size={13}/></button>
+              <button type="button" className="life-icon" aria-label={'Hide '+id} onClick={()=>toggleWidget(id)}><EyeOff size={13}/></button>
+            </div>}
+          </div>
+          {widgetMap[id]}
+        </motion.section>:null)}
+      </div>
+      {hiddenWidgets.length>0&&!editLayout&&<p className="life-small">{hiddenWidgets.length} hidden widget{hiddenWidgets.length>1?'s':''} · click Customize layout to show.</p>}
       <HabitActivityGraph data={data} today={today}/>
-      <div className="life-actions"><Link className="life-link" to="/app/settings"><Settings2 size={15}/> Customize dashboard</Link></div>
     </>;
   }else if(['habits','body'].includes(section)){
     const filtered=(data?.habits||[]).filter(h=>section==='habits'?(!searchParams.get('kind')||h.kind===searchParams.get('kind')):(['water','exercise','sleep','meditation','walking'].includes(h.kind)));
@@ -149,7 +249,6 @@ export function Workspace(){
   else if(section==='week'||section==='calendar')content=<CalendarPage data={data} today={today} month={section==='calendar'} Heading={Heading}/>;
   else if(section==='analytics'||section==='achievements')content=<AnalyticsPage data={data} today={today} achievements={section==='achievements'} Heading={Heading}/>;
   else if(section==='leaderboard')content=<LeaderboardPage/>;
-  else if(section==='reading')content=<Navigate to="/app/habits?kind=reading" replace/>;
   else if(section==='music')content=<Navigate to="/app/today" replace/>;
   else if(section==='settings')content=<SettingsPage/>;
   else content=<Empty>Page not found. <Link to="/app/today">Return to Today</Link></Empty>;
@@ -442,16 +541,29 @@ function LeaderboardPage(){
     <select className="field-input compact" aria-label="Ranking period" value={period} onChange={e=>setPeriod(e.target.value)}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="all">All time</option></select></div>
     <p className="life-muted">10 XP per habit, 10 for a complete daily routine, 5 per verified focus session, journal day or financial day, 25 per eligible goal and 5 per fitness completion.</p>
     {user&&<p className="life-muted">{own?'Your rank: #'+own.rank+' · '+own.xp+' XP':'Your rank is private until you opt in.'}</p>}
-    <div className="life-grid leaderboard-podium">{rows.slice(0,3).map(r=><button className="life-panel" key={r.username} onClick={()=>void view(r.username)}>
+    <div className="life-grid leaderboard-podium">{rows.slice(0,3).map(r=><motion.button
+      whileHover={{y:-4}} transition={{duration:0.2}}
+      className={'life-panel podium-card podium-rank-'+r.rank} key={r.username} onClick={()=>void view(r.username)}>
       {r.avatar?<img src={r.avatar} alt="" referrerPolicy="no-referrer"/>:<span className="rank-initial">{r.name?.slice(0,1)}</span>}
-      <span className="life-eyebrow">#{r.rank}</span><h3>{r.name}</h3><p>{r.xp} XP</p></button>)}</div>
-    {error&&<p role="alert">{error}</p>}{rows.slice(3).map(r=><div className="life-list-row" key={r.username}><button className="life-link" onClick={()=>void view(r.username)}>#{r.rank} · {r.name}</button><span>Level {r.level} · {r.xp} XP</span></div>)}
+      <span className="life-eyebrow">#{r.rank}</span><h3>{r.name}</h3><p>Level {r.level} · {r.xp} XP</p>
+      {Array.isArray(r.badges)&&r.badges.length>0&&<div className="podium-badges">{r.badges.slice(0,3).map((b:string)=><span key={b}><Medal size={12}/> {b}</span>)}</div>}
+    </motion.button>)}</div>
+    {error&&<p role="alert">{error}</p>}{rows.slice(3).map(r=><div className="life-list-row" key={r.username}>
+      <button className="life-link" onClick={()=>void view(r.username)}>#{r.rank} · {r.avatar?<img className="inline-rank-avatar" src={r.avatar} alt="" referrerPolicy="no-referrer"/>:null}{r.name}</button>
+      <span>{Array.isArray(r.badges)&&r.badges.length>0?r.badges.slice(0,2).join(' · ')+' · ':''}Level {r.level} · {r.xp} XP</span>
+    </div>)}
     {!rows.length&&!error&&<p className="life-muted">No participants have opted in yet.</p>}
     <Link className="life-link" to="/app/settings">Manage participation</Link>
-    {profile&&<Modal open onClose={()=>setProfile(null)} title={profile.name} subtitle="Public showcase">
-      {profile.avatar&&<img className="public-rank-avatar" src={profile.avatar} alt="Profile picture" referrerPolicy="no-referrer"/>}
+    {profile&&<Modal open onClose={()=>setProfile(null)} title={profile.name} subtitle={profile.rank?'Rank #'+profile.rank+' · Level '+profile.level+' · '+profile.xp+' XP':'Public Thrive profile'}>
+      <div className="public-profile-head">
+        {profile.avatar?<img className="public-rank-avatar" src={profile.avatar} alt="Profile picture" referrerPolicy="no-referrer"/>:<span className="rank-initial">{profile.name?.slice(0,1)}</span>}
+        <div><h3>{profile.name}</h3>{profile.bio&&<p className="life-muted">{profile.bio}</p>}</div>
+      </div>
+      {Array.isArray(profile.milestones)&&profile.milestones.length>0&&<><h4 className="life-eyebrow">Public milestones</h4>{profile.milestones.map((m:string)=><div className="life-list-row" key={m}><Target size={14}/> {m}</div>)}</>}
+      <h4 className="life-eyebrow">Showcased achievements</h4>
       {(profile.badges||[]).map((b:string)=><div className="life-list-row" key={b}><Medal size={16}/>{b}</div>)}
       {!profile.badges?.length&&<p className="life-muted">No achievements showcased.</p>}
+      <p className="life-small"><Lock size={12}/> Only explicitly shared public information is displayed.</p>
     </Modal>}
   </section>;
 }
@@ -468,10 +580,12 @@ function SettingsPage(){
     try{await save(async()=>{if(timezone!==data?.timezone)await api('/api/life/timezone',{method:'PUT',body:{timezone}});await api('/api/life/preferences',{method:'PUT',body:{widgets,focus_minutes:data?.preferences?.focus_minutes||25,break_minutes:data?.preferences?.break_minutes||5,reminders_enabled:reminders,routine_time:routine||null,leaderboard_opt_in:optIn,artwork:art}});});}catch(e){toast.error(errorMessage(e));}
   }
   return <>
-    <section className="life-panel"><h2>Dashboard widgets</h2><p className="life-muted">Choose what appears on Today.</p>
-      <div className="life-actions">{widgetNames.filter(w=>w!=='reading'&&w!=='music').map(w=><button key={w} className={'life-button '+(widgets.includes(w)?'':'secondary')} aria-pressed={widgets.includes(w)} onClick={()=>setWidgets(v=>v.includes(w)?v.filter(x=>x!==w):[...v,w])}>{w}</button>)}</div>
+    <section className="life-panel"><h2>Dashboard widgets</h2><p className="life-muted">Choose what appears on Today. Drag widgets directly on Today to reorder.</p>
+      <div className="life-actions">{dashboardWidgets.map(w=><button key={w} className={'life-button '+(widgets.includes(w)?'':'secondary')} aria-pressed={widgets.includes(w)} onClick={()=>setWidgets(v=>v.includes(w)?v.filter(x=>x!==w):[...v,w])}>{w}</button>)}
+      <button type="button" className="life-button secondary" onClick={()=>setWidgets([...dashboardWidgets])}><RotateCcw size={14}/> Reset layout</button></div>
     </section>
-    <section className="life-panel"><h2>Reminders</h2><p className="life-muted">Browser reminders run while THRIVE is open.</p>
+    <SoundSettingsPanel/>
+    <section className="life-panel"><h2>Reminders</h2><p className="life-muted">Browser reminders run while Thrive is open.</p>
       <label className="life-check"><input type="checkbox" checked={reminders} onChange={async e=>{
         if(e.target.checked){if(!('Notification' in window)){toast.error('Browser notifications are unavailable.');return;}
           const permission=await Notification.requestPermission();if(permission!=='granted'){toast.error('Notification permission was not granted.');return;}}
@@ -501,7 +615,7 @@ function BackupModal({mode,close,save}:{mode:'create'|'open';close:()=>void;save
   async function submit(e:React.FormEvent){
     e.preventDefault();setError('');
     if(mode==='create'&&(password.length<12||password!==confirm)){setError('Use matching passwords of at least 12 characters.');return;}
-    if(mode==='open'&&!file){setError('Choose a THRIVE backup file.');return;}
+    if(mode==='open'&&!file){setError('Choose a Thrive backup file.');return;}
     setBusy(true);
     try{
       if(mode==='create')await save(()=>createBackup(password));
@@ -567,6 +681,7 @@ function WaterPage({data,open}:{data:Data;open:Open}){
     try{await save(async()=>{await api('/api/life/habits/'+h.id+'/log',{body:{day:today,amount:n,detail:'',requestId}});});pending.current=null;setCustom('');}
     catch(e){toast.error(errorMessage(e));}finally{setBusy(false);inFlight.current=false;}}
   async function undo(){const l=logs.find(l=>l.day===today);if(!l)return;setBusy(true);
+    playUiSound('waterRemove');
     try{await save(async()=>{await api('/api/life/measurements/'+l.id,{method:'DELETE'});});}
     catch(e){toast.error(errorMessage(e));}finally{setBusy(false);}}
   return <><section className="life-panel"><div className="life-section-head"><h2>Water tracker</h2>

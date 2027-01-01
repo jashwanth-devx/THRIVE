@@ -81,3 +81,116 @@
 .earning-bars{height:75px;gap:4px}.earning-bars span{position:static;flex:1;align-self:end}
 @media(max-width:760px){.body-options{grid-template-columns:repeat(2,minmax(0,1fr))}.body-options button{padding:8px;gap:5px}.body-options svg{width:29px;height:44px}.bloom-flower{width:110px}}
 .focus-scene{width:min(100%,620px);height:110px;border-radius:18px;background:#1d1d1d;overflow:hidden}
+
+/* Time-based animated Today hero scenes */
+.zen-scene .zen-sky-stop{transition:stop-color 1.4s ease}
+.zen-cloud-slow{animation:cloud-drift 36s ease-in-out infinite alternate-reverse}
+.zen-sun-morning{animation:sun-rise 18s ease-in-out infinite alternate}
+.zen-sun-afternoon .zen-rays{animation:ray-sway 14s ease-in-out infinite alternate;transform-origin:565px 68px}
+.zen-sun-evening{animation:sun-set 20s ease-in-out infinite alternate}
+.zen-sun-halo{animation:halo-breathe 7s ease-in-out infinite alternate}
+.zen-star{animation:star-twinkle 3.8s ease-in-out infinite alternate}
+.zen-moon{animation:moon-drift 16s ease-in-out infinite alternate}
+.zen-particles circle{animation:particle-float 8s ease-in-out infinite alternate}
+@keyframes sun-rise{from{transform:translateY(14px)}to{transform:translateY(-10px)}}
+@keyframes sun-set{from{transform:translateY(-8px)}to{transform:translateY(14px)}}
+@keyframes ray-sway{from{transform:rotate(-4deg);opacity:.12}to{transform:rotate(5deg);opacity:.24}}
+@keyframes halo-breathe{from{opacity:.72;transform:scale(.96)}to{opacity:1;transform:scale(1.06)}}
+@keyframes star-twinkle{from{opacity:.25;transform:scale(.85)}to{opacity:1;transform:scale(1.18)}}
+@keyframes moon-drift{from{transform:translate(-6px,4px)}to{transform:translate(8px,-5px)}}
+@keyframes particle-float{from{transform:translateY(0);opacity:.2}to{transform:translateY(-14px);opacity:.65}}
+
+/* Animated water wave */
+.water-wave{animation:water-slosh 4.2s ease-in-out infinite alternate}
+@keyframes water-slosh{from{transform:translateX(-12px)}to{transform:translateX(8px)}}
+
+/* Drag-and-drop dashboard widgets */
+.layout-toolbar{margin-bottom:-4px}
+.widget-manager{display:grid;gap:12px}
+.widget-card{position:relative;cursor:grab;transition:border-color .2s,box-shadow .2s,opacity .2s}
+.widget-card:active{cursor:grabbing}
+.widget-card.is-dragging{opacity:.5;border-style:dashed;border-color:#fff}
+.widget-card.drop-target{border-color:#fff;box-shadow:0 0 0 2px #ffffff40,0 18px 45px -24px #000}
+.widget-drag-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #ffffff10}
+.drag-handle{display:inline-flex;align-items:center;gap:5px;font-size:10px;text-transform:uppercase;letter-spacing:.16em;color:#71717a;user-select:none}
+.widget-card:hover .drag-handle{color:#d4d4d8}
+
+/* Distinct animated widget visuals */
+.widget-art{display:block;width:100%;max-height:76px;margin:8px 0;overflow:visible}
+.widget-inline-visual{display:flex;align-items:center;gap:16px;margin:8px 0}
+.widget-focus,.widget-goals{width:68px;height:68px;flex-shrink:0}
+.pulse-trace{stroke-dasharray:180;stroke-dashoffset:0;animation:pulse-draw 3.8s ease-in-out infinite}
+.pulse-dot{animation:dot-glow 1.9s ease-in-out infinite alternate}
+.dumbbell-bob{animation:bob-slow 3.2s ease-in-out infinite alternate}
+.focus-ring-spin{transform-origin:36px 36px;animation:slow-spin 18s linear infinite}
+.focus-hand{transform-origin:36px 36px;animation:slow-spin 12s linear infinite}
+.money-bar{animation:bar-breathe 2.8s ease-in-out infinite alternate;transform-origin:bottom}
+.goal-ring-pulse{transform-origin:36px 36px;animation:halo-breathe 3.4s ease-in-out infinite alternate}
+.goal-core-pulse{animation:dot-glow 2s ease-in-out infinite alternate}
+.podium-1{animation:podium-rise 3.6s ease-in-out infinite alternate}
+.podium-2{animation:podium-rise 4.2s ease-in-out infinite alternate}
+.podium-3{animation:podium-rise 4.8s ease-in-out infinite alternate}
+.podium-crown{animation:particle-float 2.6s ease-in-out infinite alternate}
+@keyframes pulse-draw{0%{stroke-dashoffset:180}60%,100%{stroke-dashoffset:0}}
+@keyframes dot-glow{from{opacity:.45;transform:scale(.9)}to{opacity:1;transform:scale(1.18)}}
+@keyframes bob-slow{from{transform:translate(88px,20px)}to{transform:translate(88px,15px)}}
+@keyframes slow-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes bar-breathe{from{opacity:.65}to{opacity:1}}
+@keyframes podium-rise{from{opacity:.82}to{opacity:1}}
+
+/* Ambient sound controls */
+.ambient-control{position:relative;display:inline-flex;align-items:center;gap:6px}
+.sound-popover{position:absolute;top:calc(100% + 10px);right:0;z-index:40;width:min(320px,88vw);padding:16px;border-radius:20px;border:1px solid #ffffff28;background:rgba(16,16,18,.96);backdrop-filter:blur(22px);box-shadow:0 20px 60px #000c;display:grid;gap:12px}
+.sound-scapes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.sound-scapes.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sound-scapes button{display:grid;gap:2px;text-align:left;padding:9px 11px;border-radius:12px;border:1px solid #ffffff1c;background:#18181b;color:#d4d4d8;font-size:12px;cursor:pointer;transition:border-color .18s,background .18s}
+.sound-scapes button strong{font-size:13px;color:#f5f5f5}
+.sound-scapes button span{font-size:11px;color:#a1a1aa}
+.sound-scapes button.active{border-color:#fff;background:#27272a}
+.sound-popover input[type=range],.life-panel input[type=range]{accent-color:#f4f4f5;width:100%}
+
+/* Gaming check & earning question */
+.earning-question-card,.gaming-question-card{padding:14px;border-radius:16px;border:1px solid #ffffff18;background:#161618;display:grid;gap:10px}
+.gaming-callout{padding:16px;border-radius:16px;border:1px solid #ffffff30;background:#18181b}
+.gaming-callout.alert{border-color:#fff;background:#202024;box-shadow:0 0 0 1px #ffffff26}
+.gaming-callout-title{font-size:16px!important;font-weight:800;letter-spacing:-.02em;color:#fff!important;margin:0 0 6px}
+.gaming-callout-sub{font-size:13px!important;color:#d4d4d8!important;margin:0}
+
+/* Six distinct animated body goal illustrations */
+.body-goal-svg{width:52px;height:66px;flex-shrink:0}
+.body-options button.selected{border-color:#fff;background:#27272a;color:#fff;box-shadow:0 0 0 1px #ffffff26}
+.body-check{color:#fff;flex-shrink:0}
+.goal-motion-lean{animation:lean-shift 2.8s ease-in-out infinite alternate}
+.goal-motion-breathe{animation:goal-breathe 3.4s ease-in-out infinite alternate;transform-origin:36px 43px}
+.goal-motion-lift{animation:lift-bob 3s ease-in-out infinite alternate}
+.goal-orbit-spin{transform-origin:36px 43px;animation:slow-spin 16s linear infinite}
+.goal-pulse-ring{transform-origin:36px 46px;animation:halo-breathe 3.6s ease-in-out infinite alternate}
+.speed-line{animation:speed-flash 2.2s ease-in-out infinite alternate}
+@keyframes lean-shift{from{transform:translateX(-2px)}to{transform:translateX(2px)}}
+@keyframes goal-breathe{from{transform:scale(.98)}to{transform:scale(1.03)}}
+@keyframes lift-bob{from{transform:translateY(2px)}to{transform:translateY(-3px)}}
+@keyframes speed-flash{from{opacity:.2}to{opacity:.75}}
+
+/* Leaderboard podium & public profile */
+.podium-card{align-items:start;transition:border-color .2s}
+.podium-rank-1{border-color:#ffffff55;background:#19191d;box-shadow:inset 0 1px 0 #ffffff24,0 18px 45px -24px #000}
+.podium-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.podium-badges span{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border-radius:999px;background:#ffffff12;color:#e4e4e7}
+.inline-rank-avatar{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:middle}
+.public-profile-head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+@media(max-width:760px){.sound-scapes.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Fluid page stage, BloomFlower breathing & visibility, sound popover polish */
+.life-page-stage{display:flex;flex-direction:column;gap:18px;min-width:0}
+.life-panel{transition:border-color .22s ease,transform .22s ease,box-shadow .22s ease}
+.life-panel:hover{border-color:#ffffff2a}
+.life-button:active{transform:scale(.97)}
+.bloom-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0}
+.bloom-flower{width:clamp(124px,16vw,188px);height:auto;flex-shrink:0;overflow:visible;display:block}
+.bloom-head{animation:flower-breathe 6.5s ease-in-out infinite alternate;transform-origin:0 0}
+.bloom-caption{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a1a1aa;font-variant-numeric:tabular-nums}
+@keyframes flower-breathe{from{transform:scale(.98) rotate(-2deg)}to{transform:scale(1.03) rotate(2deg)}}
+.sound-popover-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:#f5f5f5}
+.sound-scapes button.playing{border-color:#fff;background:#27272a;box-shadow:0 0 0 1px #ffffff30}
+.sound-scapes button.playing strong::before{content:'● ';font-size:9px;color:#fff}
+@media(max-width:760px){.completion-overview{flex-wrap:wrap}.bloom-flower{width:132px}.life-page-stage{gap:13px}}

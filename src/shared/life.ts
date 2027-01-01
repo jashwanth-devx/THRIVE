@@ -4,6 +4,8 @@ export const defaultUnits: Record<HabitKind, string> = {
   check: 'times', water: 'ml', exercise: 'minutes', reading: 'pages',
   sleep: 'hours', meditation: 'minutes', walking: 'steps', custom: 'units',
 };
+export const dashboardWidgets = ['habits', 'water', 'body', 'focus', 'money', 'goals', 'weekly', 'leaderboard'] as const;
+export type DashboardWidget = typeof dashboardWidgets[number];
 export const widgetNames = ['habits', 'water', 'body', 'reading', 'focus', 'money', 'goals', 'weekly', 'leaderboard', 'music'] as const;
 export function clampProgress(amount: number, target: number): number {
   return target > 0 ? Math.max(0, Math.min(100, Math.round(amount / target * 100))) : 0;

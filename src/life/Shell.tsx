@@ -27,18 +27,26 @@ export function LifeShell(){
     <header className="life-mobile-header"><Logo to="/app/today"/><button className="life-icon" onClick={()=>setMenu(!menu)} aria-label="Toggle navigation">{menu?<X size={20}/>:<Menu size={20}/>}</button></header>
     <aside className={'life-sidebar '+(menu?'mobile-open':'')}>
       <div className="life-brand" onClick={()=>setMenu(false)}><Logo to="/app/today"/></div>
-      <p className="life-nav-label">Workspace</p><nav aria-label="THRIVE navigation">{items(nav)}</nav>
+      <p className="life-nav-label">Workspace</p><nav aria-label="Thrive navigation">{items(nav)}</nav>
       <p className="life-nav-label">Insights & settings</p><nav aria-label="More workspace pages">{items(extra)}</nav>
       <div className="life-account">{user?<><span><UserRound size={17}/>{user.displayName}</span><button className="life-icon" aria-label="Sign out" onClick={()=>void logout()}><LogOut size={16}/></button></>
         :<button className="life-button" onClick={signIn}><UserRound size={16}/> Sign in to save</button>}</div>
     </aside>
     {menu&&<button className="life-scrim" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
     <main className="life-main" id="workspace-content">
-      <div className="life-top"><div><span className="life-eyebrow">THRIVE</span><h1>{pageNames[current]||'Today'}</h1></div>
+      <div className="life-top"><div><span className="life-eyebrow">Thrive</span><h1>{pageNames[current]||'Today'}</h1></div>
         {!user&&<button className="life-button secondary" onClick={signIn}><UserRound size={16}/> Sign in</button>}
       </div>
-      <Outlet/>
-      <footer className="life-footer"><ListChecks size={14}/> THRIVE · Build. Earn. Grow. Repeat.</footer>
+      <motion.div
+        key={current}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="life-page-stage"
+      >
+        <Outlet/>
+      </motion.div>
+      <footer className="life-footer"><ListChecks size={14}/> Thrive · Build. Earn. Grow. Repeat.</footer>
     </main>
     <GrowthOnboarding/>
   </div>;

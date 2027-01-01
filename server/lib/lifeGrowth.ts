@@ -29,12 +29,26 @@ export function rankings(period:string,member?:string){
       xp:r.xp,rank:r.rank,badges:r.badges,level:Math.floor(Math.sqrt(r.xp/100))+1}));
 }
 export function publicGrowthProfile(username:string){
-  const p=get<{id:string;display_name:string;username:string;avatar_url:string|null;show_avatar:boolean}>(
-    `select p.id,p.display_name,p.username,p.avatar_url,d.show_avatar from profiles p
+  const p=get<{id:string;display_name:string;username:string;avatar_url:string|null;show_avatar:boolean;details:Record<string,unknown>|null}>(
+    `select p.id,p.display_name,p.username,p.avatar_url,d.show_avatar,d.details from profiles p
      join life_preferences f on f.member_id=p.id left join life_profile_details d on d.member_id=p.id
      where p.username=? and p.status='active' and p.is_demo=0 and f.leaderboard_opt_in=true`,username);
   if(!p)return null;
   const badges=all<{title:string}>(`select c.title from life_earned_badges b join life_badge_catalog c on c.code=b.code
     where b.member_id=? and b.showcase_position is not null and c.showcase_allowed order by b.showcase_position`,p.id);
-  return {name:p.display_name,username:p.username,avatar:p.show_avatar&&/^https:\/\//i.test(p.avatar_url||'')?p.avatar_url:null,badges:badges.map(b=>b.title)};
+  const rankRow=rankings('all',p.id)[0]||null;
+  const details=p.details&&typeof p.details==='object'?p.details:{};
+  const bio=typeof details.publicBio==='string'?details.publicBio.trim().slice(0,280):'';
+  const milestones=Array.isArray(details.publicMilestones)?details.publicMilestones.filter((m):m is string=>typeof m==='string'&&m.trim().length>0).slice(0,6):[];
+  return {
+    name:p.display_name,
+    username:p.username,
+    avatar:p.show_avatar&&/^https:\/\//i.test(p.avatar_url||'')?p.avatar_url:null,
+    badges:badges.map(b=>b.title),
+    bio:bio||null,
+    milestones,
+    xp:rankRow?.xp??0,
+    level:rankRow?.level??1,
+    rank:rankRow?.rank??null,
+  };
 }

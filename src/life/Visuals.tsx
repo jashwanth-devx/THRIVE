@@ -11,8 +11,10 @@ export function WaterBottle({amount,target}:{amount:number;target:number}){
       <path d="M38 28h34v13c0 8 15 12 15 27v76c0 10-6 15-17 15H40c-11 0-17-5-17-15V68c0-15 15-19 15-27Z" fill="#191919" stroke="#a3a3a3" strokeWidth="1.5"/>
       <g clipPath={'url(#'+id+')'}>
         <g className="water-rise" style={{transform:'translateY('+y+'px)'}}>
-          <path d="M10 0 Q26 -6 43 0 T76 0 T110 0 V180 H10Z" fill="#a3a3a3" opacity=".68"/>
-          <path d="M10 4 Q30 10 48 4 T84 4 T118 4" fill="none" stroke="#eee" opacity=".5"/>
+          <g className="water-wave">
+            <path d="M-20 0 Q0 -7 20 0 T60 0 T100 0 T140 0 V180 H-20Z" fill="#a3a3a3" opacity=".72"/>
+            <path d="M-20 5 Q5 11 30 5 T80 5 T130 5" fill="none" stroke="#fff" opacity=".55" strokeWidth="1.4"/>
+          </g>
         </g>
         <path d="M31 70v65M35 60l-3 6" stroke="white" opacity=".3" strokeWidth="3" strokeLinecap="round"/>
         {[78,94,110,126].map(v=><path key={v} d={'M74 '+v+'h8'} stroke="#ddd" opacity=".45"/>)}

@@ -267,7 +267,7 @@ export function InvitePage() {
         body: { token, displayName: displayName.trim(), username: username.trim().toLowerCase(), password, bio: bio.trim() || undefined },
       });
       setSession(response);
-      toast.success('Welcome to THRIVE', 'Your account is ready. Complete your profile and add your first project.');
+      toast.success('Welcome to Thrive', 'Your account is ready. Complete your profile and add your first project.');
       navigate('/app/overview', { replace: true });
     } catch (err) {
       setFormError(errorMessage(err));
@@ -649,7 +649,7 @@ export function RegisterPage() {
     <AuthShell wide>
       <div className="mb-6">
         <Badge tone="purple" className="mb-4"><UserPlus size={11} /> Create account</Badge>
-        <h1 className="font-display text-[30px] font-bold leading-tight">Join THRIVE.</h1>
+        <h1 className="font-display text-[30px] font-bold leading-tight">Join Thrive.</h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--text-2)]">Register with your email. An administrator approves every new account before it can enter the workspace.</p>
       </div>
       <Card className="p-5 sm:p-6">

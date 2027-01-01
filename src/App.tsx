@@ -18,7 +18,7 @@ function AuthComplete(){
       window.close();
     }else void refresh();
   },[refresh]);
-  return <main className="life-auth-complete">Sign-in finished. <a href="/app/today">Return to THRIVE</a></main>;
+  return <main className="life-auth-complete">Sign-in finished. <a href="/app/today">Return to Thrive</a></main>;
 }
 function Reminders(){
   const {data}=useLife(),{user}=useAuth();
@@ -37,9 +37,9 @@ function Reminders(){
       }catch{}
       const notify=(id:string,title:string)=>{const key=day+':'+id;if(!sent.current.has(key)){
         sent.current.add(key);
-        const fallback=()=>{try{new Notification('THRIVE',{body:title});}catch{}};
+        const fallback=()=>{try{new Notification('Thrive',{body:title});}catch{}};
         if('serviceWorker' in navigator)void navigator.serviceWorker.getRegistration()
-          .then(r=>r?r.showNotification('THRIVE',{body:title}):fallback()).catch(fallback);
+          .then(r=>r?r.showNotification('Thrive',{body:title}):fallback()).catch(fallback);
         else fallback();
       }};
       if(data?.preferences?.routine_time?.slice(0,5)===time)notify('routine','Time for your daily routine.');

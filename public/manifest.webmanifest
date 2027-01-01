@@ -1,6 +1,6 @@
 {
-  "name": "THRIVE",
-  "short_name": "THRIVE",
+  "name": "Thrive",
+  "short_name": "Thrive",
   "start_url": "/app/today",
   "scope": "/",
   "display": "standalone",

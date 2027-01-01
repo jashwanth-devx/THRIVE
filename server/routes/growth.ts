@@ -34,6 +34,11 @@ growthRouter.put('/profile-details',asyncRoute(async(req,res)=>{
       phoneTime:z.string().max(120).optional(),bodyGoal:z.string().max(100).optional(),
       activity:z.string().max(100).optional(),diet:z.string().max(100).optional(),
       allergies:z.string().max(1000).optional(),equipment:z.string().max(500).optional(),
+      earningGoal2027:z.number().finite().positive().max(1e10).nullable().optional(),
+      earningCurrency2027:z.enum(['INR','USD']).optional(),
+      gamingHours30d:z.number().finite().min(0).max(744).nullable().optional(),
+      publicBio:z.string().max(280).optional(),
+      publicMilestones:z.array(z.string().trim().min(1).max(100)).max(6).optional(),
       medicalCaution:z.boolean().optional(),onboardingStep:z.number().int().min(0).max(2).optional(),
     }).strict().optional(),onboardingComplete:z.boolean().optional(),showAvatar:z.boolean().optional(),
   }).strict(),req.body);
